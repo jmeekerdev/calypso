@@ -80,6 +80,7 @@ Without a permission, the configuration or a question. Everything else is hidden
 | A window, through the security context of Wayland | That is what applications are for. |
 | Our portal: file dialog, files and links to open | The user decides each time. |
 | Our portal: light or dark, whether it may use the network | Toolkits ask for them, and they tell nothing else. |
+| About 270 of the kernel's 380 system calls | Listed by name in `confine`. See below. |
 | Notifications, up to 50 | The user's decision: they carry the real name of the application, and cannot do anything. |
 
 Permissions add to that:
@@ -90,6 +91,15 @@ Permissions add to that:
 - `links.open`: web links open without a question.
 
 Files in `/etc` are shown one by one. If a program replaces `resolv.conf` instead of writing to it, running applications keep the old name servers. The one on NixOS writes to it.
+
+## System calls
+
+A list names the calls that applications may use, and to them the kernel does not have any others. Whatever a new kernel adds is therefore refused, and programs do without it as they do on older kernels. `sandbox.inner` adds two calls, `unshare` and `chroot`.
+
+- The list began as Docker's. Left out are calls for servers, debuggers and old programs, such as `io_uring`, `ptrace`, the older kind of asynchronous files, and message queues.
+- The kernel logs what it refuses. If an application fails, `journalctl -k -g type=1326` shows its name (`comm`) and the number of the call (`syscall`). Not every line is a problem: Node.js asks for `io_uring`, and Firefox for disk quotas, and both do without.
+- `ioctl` is allowed with any argument. What it can do depends on the devices, and applications see only harmless ones, and the graphics card with `gpu.*`.
+- **Why not eBPF:** seccomp accepts only the older kind of BPF. The security hooks for eBPF check operations instead of calls, must be enabled when the machine starts, and need a compiler and a loader. A seccomp filter needs nothing that stays loaded, and no program can remove it.
 
 ## On NixOS
 

@@ -43,3 +43,5 @@ with subtest("a refusal lasts, and counts for one application"):
     machine.succeed("rm /tmp/question")
     expect(probe("refused record"), native="no", pulse="no")
     machine.fail("test -e /tmp/question")
+
+print("refused calls:", refused_calls())

@@ -72,3 +72,5 @@ with subtest("a profile from before moves in"):
     browse("", "old")
     shown("old page")
     machine.succeed("test -e /home/alice/.config/mozilla/firefox/old/user.js")
+
+print("refused calls:", refused_calls())

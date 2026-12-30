@@ -19,7 +19,7 @@ The application sandbox is the strongest part of the project, and structurally c
 
 ## Gaps, most important first
 
-1. **The system call filter is a short denylist, the same for every application.**
+1. **Solved: the system call filter was a short denylist, the same for every application.** It is an allowlist now (see `design.md`), and `ioctl` stays unfiltered.
    - `internal/confine/syscalls_amd64.go` denies about 40 calls, so anything a new kernel adds is allowed.
    - It already shows drift: `open_tree` and `mount_setattr` are denied, but the newer `open_tree_attr` is not.
    - `ioctl` is unfiltered.

@@ -77,6 +77,11 @@ func probe() {
 	report("namespace", command.Start())
 	report("parts", tryNamespaces(partNamespaces))
 	report("mounts", tryNamespaces(syscall.CLONE_NEWUSER|syscall.CLONE_NEWNS))
+	for name, call := range attacks {
+		// Whatever the arguments, a call that the filter lets through gives another error.
+		_, _, code := syscall.RawSyscall6(call, ^uintptr(0), ^uintptr(0), ^uintptr(0), ^uintptr(0), ^uintptr(0), ^uintptr(0))
+		fmt.Printf("call %s=%v\n", name, code != syscall.ENOSYS)
+	}
 }
 
 // tryNamespaces starts a program in new namespaces and an empty root, so at best the program is not found there.
@@ -88,7 +93,7 @@ func tryNamespaces(types uintptr) error {
 
 // report tells only whether something was forbidden, because nothing listens at the addresses used.
 func report(action string, err error) {
-	forbidden := errors.Is(err, syscall.EACCES) || errors.Is(err, syscall.EPERM)
+	forbidden := errors.Is(err, syscall.EACCES) || errors.Is(err, syscall.EPERM) || errors.Is(err, syscall.ENOSYS)
 	fmt.Printf("%s=%v\n", action, !forbidden)
 }
 
@@ -136,6 +141,27 @@ func TestRestrictionsFollowPermissions(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestDangerousCallsDoNotExist has a list of its own, so that a mistake in allowedCalls does not go unnoticed.
+func TestDangerousCallsDoNotExist(t *testing.T) {
+	for _, parts := range []bool{false, true} {
+		output := run(t, Spec{Client: true, Server: true, Application: Application{IsolatesParts: parts}})
+		for name := range attacks {
+			allowed := parts && (name == "unshare" || name == "chroot")
+			if want := fmt.Sprintf("call %s=%v\n", name, allowed); !strings.Contains(output, want) {
+				t.Errorf("isolates parts %v: no %q", parts, want)
+			}
+		}
+	}
+}
+
+func TestCallsAreListedOnce(t *testing.T) {
+	calls := Spec{Application: Application{IsolatesParts: true}}.calls()
+	slices.Sort(calls)
+	if unique := slices.Compact(slices.Clone(calls)); len(unique) != len(calls) {
+		t.Errorf("%d of %d calls are listed twice", len(calls)-len(unique), len(calls))
 	}
 }
 

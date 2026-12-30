@@ -1,7 +1,9 @@
 package confine
 
 import (
+	"fmt"
 	"runtime"
+	"slices"
 	"syscall"
 	"unsafe"
 )
@@ -11,7 +13,13 @@ const (
 	filterAllow = 0x7fff0000
 	filterKill  = 0x80000000
 	filterError = 0x00050000
+
+	setFilter  = 1
+	logRefused = 1 << 1
 )
+
+// sysSeccomp can also ask for a log, which prctl cannot.
+const sysSeccomp = 317
 
 // Offsets in struct seccomp_data.
 const (
@@ -41,25 +49,36 @@ func skipUnless(comparison uint16, value uint32, count int) syscall.SockFilter {
 	return syscall.SockFilter{Code: syscall.BPF_JMP | comparison | syscall.BPF_K, Jf: uint8(count), K: value}
 }
 
-// callFilter returns the program that the kernel runs before every system call.
-func callFilter() []syscall.SockFilter {
+// callFilter returns the program that the kernel runs before a system call. It remembers which calls always pass.
+func (s Spec) callFilter() []syscall.SockFilter {
 	filter := []syscall.SockFilter{
 		load(callArchitecture), skipIf(syscall.BPF_JEQ, auditArchitecture, 1), result(filterKill),
 		load(callNumber), skipUnless(syscall.BPF_JEQ, syscall.SYS_SOCKET, 4),
 		load(thirdArgument), skipUnless(syscall.BPF_JEQ, multipathTCP, 1), result(filterError | uint32(syscall.EPROTONOSUPPORT)),
 		load(callNumber),
 	}
-	filter = append(filter, skipIf(syscall.BPF_JGE, foreignCalls, len(deniedCalls)+1))
-	for i, call := range deniedCalls {
-		filter = append(filter, skipIf(syscall.BPF_JEQ, call, len(deniedCalls)-i))
+	for _, call := range s.calls() {
+		filter = append(filter, skipUnless(syscall.BPF_JEQ, call, 1), result(filterAllow))
 	}
-	return append(filter, result(filterAllow), result(filterError|uint32(syscall.EPERM)))
+	// Programs know this answer from older kernels, and then do without the call.
+	return append(filter, result(filterError|uint32(syscall.ENOSYS)))
 }
 
-func filterSystemCalls() error {
-	filter := callFilter()
+func (s Spec) calls() []uint32 {
+	if s.IsolatesParts {
+		return slices.Concat(allowedCalls, partCalls)
+	}
+	return allowedCalls
+}
+
+// filterSystemCalls lets the kernel log what it refuses, so that a program that fails tells why.
+func (s Spec) filterSystemCalls() error {
+	filter := s.callFilter()
 	program := syscall.SockFprog{Len: uint16(len(filter)), Filter: &filter[0]}
-	err := prctl("filter system calls", prSetSeccomp, seccompFilter, uintptr(unsafe.Pointer(&program)))
+	_, _, code := syscall.RawSyscall(sysSeccomp, setFilter, logRefused, uintptr(unsafe.Pointer(&program)))
 	runtime.KeepAlive(filter)
-	return err
+	if code != 0 {
+		return fmt.Errorf("filter system calls: %w", code)
+	}
+	return nil
 }

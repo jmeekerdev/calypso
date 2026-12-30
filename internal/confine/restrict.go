@@ -8,12 +8,10 @@ import (
 
 // Options of prctl, from linux/prctl.h.
 const (
-	prSetSeccomp     = 22
 	prDropBounding   = 24
 	prSetNoNewPrivs  = 38
 	prAmbient        = 47
 	prAmbientRaise   = 2
-	seccompFilter    = 2
 	capabilityFormat = 0x20080522
 )
 
@@ -55,7 +53,7 @@ func (s Spec) limit() error {
 	if err := s.landlock(); err != nil {
 		return err
 	}
-	return filterSystemCalls()
+	return s.filterSystemCalls()
 }
 
 func dropBounding(allowed uint64) error {

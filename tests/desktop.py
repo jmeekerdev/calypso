@@ -1,4 +1,5 @@
 import json
+import re
 import shlex
 
 GROUPS = "/sys/fs/cgroup/system.slice/calypsod.service"
@@ -48,3 +49,10 @@ def tree() -> list[dict]:
 
 machine.wait_for_unit("calypsod.service")
 machine.wait_for_file("/tmp/sway.sock")
+
+
+def refused_calls():
+    """Returns which programs asked the kernel for system calls that are not allowed."""
+    lines = machine.succeed("journalctl -b -k -o cat --no-pager").splitlines()
+    calls = [dict(re.findall(r'(\w+)="?([^" ]+)', line)) for line in lines if "type=1326" in line]
+    return {(call["comm"], int(call["syscall"])) for call in calls}

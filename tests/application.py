@@ -41,6 +41,9 @@ with subtest("an application learns little about the kernel and the devices"):
     expect(first, cpus="yes", processes="yes", kernel_setting="yes", boot="no", write_proc="no")
     machine.succeed("test -s /proc/cmdline && test -e /sys/class/net/eth1/address")
 
+with subtest("the log names a refused system call"):
+    assert ("unshare", 272) in refused_calls(), refused_calls()
+
 with subtest("isolated applications reach only our portal"):
     expect(first, portal="yes", documents="no", real_name="no")
     program = machine.succeed(f"readlink /proc/{first['portal-process']}/exe")
@@ -129,4 +132,5 @@ with subtest("a damaged policy starts nothing"):
     machine.succeed("rm /etc/calypso/policy.json && echo '{' >/etc/calypso/policy.json")
     assert "uid=" not in in_session("probe")
 
+print("refused calls:", refused_calls())
 print(machine.succeed("journalctl -b -u calypsod --no-pager"))

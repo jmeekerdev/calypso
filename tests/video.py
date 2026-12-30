@@ -1,5 +1,3 @@
-import re
-
 # Offers a screen in the way of GNOME, which niri has, too. The desktop of this test does not.
 in_session(
     "(mutter --headless --no-x11 --virtual-monitor 640x480 --wayland-display=shared >/tmp/mutter 2>&1) &"
@@ -40,3 +38,5 @@ with subtest("a screen is shared only once somebody has chosen it"):
 with subtest("a shared screen shows nothing else"):
     answer({"ids": [question["sources"][0]["id"]]})
     expect(probe(f"phone screen {camera}"), code="0", picture="yes", other="no")
+
+print("refused calls:", refused_calls())
