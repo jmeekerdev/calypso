@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jmeekerdev/calypso/internal/application"
 	"github.com/jmeekerdev/calypso/internal/policy"
 )
 
@@ -39,6 +40,18 @@ func TestApplicationsDoNotKnowTheMachine(t *testing.T) {
 	online := ownFiles(policy.Application{Permissions: []policy.Permission{policy.NetworkClient}}, 0x78000001)
 	if online["/etc/hosts"] != "" {
 		t.Error("names in the network differ from those of the machine")
+	}
+}
+
+func TestPackagesOfTheDistributionAreInUsr(t *testing.T) {
+	p := policy.Application{Package: "/a", Packages: []string{"notes"}}
+	want := []string{"PATH=/usr/bin:/bin", "XDG_DATA_DIRS=/usr/share"}
+	if got := systemEnvironment(p, "", nil); !slices.Equal(got, want) {
+		t.Errorf("got %q", got)
+	}
+	s := spec(p, application.Request{Program: "notes"}, places{})
+	if !slices.Equal(s.Command, []string{"/usr/bin/notes"}) || !slices.Equal(s.Packages, p.Packages) {
+		t.Errorf("got %q with %q", s.Command, s.Packages)
 	}
 }
 

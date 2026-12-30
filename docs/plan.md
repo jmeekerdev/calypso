@@ -38,7 +38,7 @@ Left for later:
 - Firefox can save only in the folders that the configuration lends it, because it creates a second file next to each download. Saving anywhere else would need a temporary folder for each file.
 - Chromium needs `--enable-features=WebRtcPipeWireCamera` for the camera, and has not been tried.
 
-## 5. Hardening
+## 5. Hardening (done)
 
 The rule is to deny by default (see `design.md`): only what is absolutely necessary, configured, or chosen by the user when asked.
 
@@ -54,11 +54,11 @@ The system calls, sockets and firewall rule have passed their trial on a real ma
 
 Also done: applications no longer see the connections of others in `/proc/net`, and network cards with their hardware addresses only with the new permission `network.interfaces`. The user chose both. They have passed their trial on a real machine with a video call in Firefox, also while changing networks.
 
-Also done: fuzzing the message bus filter, the protocols, the portal and the requests to the daemon. What it and the review for it found is listed in `design.md` under "Hostile input", and is fixed. It has not had its trial on a real machine yet.
+Also done: fuzzing the message bus filter, the protocols, the portal and the requests to the daemon. What it and the review for it found is listed in `design.md` under "Hostile input", and is fixed. It has passed its trial on a real machine with a file dialog and a notification.
 
 The trial found that no notification of Firefox arrived. `libnotify` went to the service of the desktop, which is hidden, and now `NOTIFY_FORCE_PORTAL` leads it to our portal, for all applications. The VM test `firefox` covers it.
 
-With that, nothing of step 5 is left but to try a notification with that change on a real machine. The file dialog works there.
+The notification then arrived on a real machine, too, and with that step 5 is finished.
 
 ## 6. Agents in a terminal (done)
 
@@ -88,7 +88,23 @@ Not solved by this: a project has other files that the user runs later without i
 
 ## 7. A second distribution
 
-Arch or Fedora. Programs are then in `/usr/bin`, and package updates must not undo the isolation.
+Arch. Decided by the user on 2026-12-30, together with these:
+
+- An application sees only the packages in `/usr` that it depends on.
+- Starters, menu entries and D-Bus services go to `/usr/local`, which comes before `/usr`. The files of pacman stay as they are, so updates cannot undo the isolation.
+- The configuration is one JSON file for each application in `/etc/calypso`, with the option names of the NixOS module.
+- All tests run in a VM, because there is no machine with Arch to try it on.
+
+**Waiting for Arch:** its kernel was 7.3.11 on 2026-12-30, also in testing, and Calypso needs 7.4. The VM uses the kernel of nixpkgs until then.
+
+1. **Done:** the view of `/usr`, with the new policy field `packages`. The VM test `arch` starts Python, a calculator and Firefox on a real Arch, with a policy written by hand.
+2. A program that reads the configuration, and creates the policy and everything in `/usr/local`. A hook of pacman runs it after updates.
+   - D-Bus services outside `/usr/bin` need an entry in `/usr/local` that starts nothing, because the original would run without isolation.
+   - Entries in `/etc/xdg/autostart` and user services of systemd cannot be replaced in this way. It should at least warn about them.
+   - Files in `/usr/local` that are not ours must stay.
+3. A package: `PKGBUILD` with the files in `arch/`, and restarting the daemon after an update if no application is running.
+4. Sound, the portal and questions in the VM test. `quickadapt-dialog` has no package for Arch yet, and without a program for dialogs every question counts as refused.
+5. Programs in `/opt`, where many packages of the AUR are. They are not visible inside so far.
 
 ## Later
 
@@ -96,4 +112,4 @@ X11 applications (the path of `xwayland-satellite` is still fixed, and `packages
 
 ## Open questions
 
-1. **License:** none has been chosen. One is needed before publishing.
+None at the moment. The license is MIT, decided by the user on 2026-12-30.

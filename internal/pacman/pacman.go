@@ -1,0 +1,169 @@
+// Package pacman tells which files of the system belong to packages that a program does not need.
+package pacman
+
+import (
+	"errors"
+	"fmt"
+	"maps"
+	"os"
+	"path"
+	"path/filepath"
+	"slices"
+	"strings"
+)
+
+// Database is where pacman keeps what is installed.
+const Database = "/var/lib/pacman/local"
+
+const (
+	// base is on every machine. Packages do not say what they need of it.
+	base = "base"
+	// shared is the directory that has the files of all programs. Others are not shown anyway.
+	shared = "usr/"
+)
+
+type installed struct {
+	name                     string
+	provides, depends, files []string
+}
+
+// Hidden returns what programs of these packages cannot need, without what is in a directory that is hidden itself.
+// The optional ones are left out if they are not installed.
+func Hidden(database string, packages, optional []string) ([]string, error) {
+	if len(packages) == 0 {
+		return nil, errors.New("there is no package whose files could be shown")
+	}
+	all, err := load(database)
+	if err != nil {
+		return nil, fmt.Errorf("read which packages are installed: %w", err)
+	}
+	providers := providers(all)
+	for _, name := range append([]string{base}, packages...) {
+		if len(providers[name]) == 0 {
+			return nil, fmt.Errorf("the package %s is not installed", name)
+		}
+	}
+	needed := needed(providers, slices.Concat([]string{base}, packages, optional))
+	shown, others := map[string]bool{}, map[string]bool{}
+	for _, p := range all {
+		list := others
+		if needed[p] {
+			list = shown
+		}
+		for _, file := range p.files {
+			// The directories above are listed, too, but nothing should depend on it.
+			for ; file != "." && !list[file]; file = path.Dir(file) {
+				list[file] = true
+			}
+		}
+	}
+	maps.DeleteFunc(others, func(file string, _ bool) bool { return shown[file] })
+	var hidden []string
+	for file := range others {
+		if !others[path.Dir(file)] {
+			hidden = append(hidden, "/"+file)
+		}
+	}
+	slices.Sort(hidden)
+	return hidden, nil
+}
+
+// providers finds packages by their own names, and by the others that they stand for.
+func providers(all []*installed) map[string][]*installed {
+	found := map[string][]*installed{}
+	for _, p := range all {
+		found[p.name] = append(found[p.name], p)
+		for _, name := range p.provides {
+			found[withoutVersion(name)] = append(found[withoutVersion(name)], p)
+		}
+	}
+	return found
+}
+
+// needed follows the dependencies. Of several packages that offer the same, any could be the one in use.
+func needed(providers map[string][]*installed, names []string) map[*installed]bool {
+	found := map[*installed]bool{}
+	for len(names) > 0 {
+		last := len(names) - 1
+		name := withoutVersion(names[last])
+		names = names[:last]
+		for _, p := range providers[name] {
+			if !found[p] {
+				found[p] = true
+				names = append(names, p.depends...)
+			}
+		}
+	}
+	return found
+}
+
+func withoutVersion(name string) string {
+	if i := strings.IndexAny(name, "<>="); i >= 0 {
+		return name[:i]
+	}
+	return name
+}
+
+func load(database string) ([]*installed, error) {
+	entries, err := os.ReadDir(database)
+	if err != nil {
+		return nil, err
+	}
+	var all []*installed
+	for _, entry := range entries {
+		if !entry.IsDir() {
+			continue
+		}
+		p, err := read(filepath.Join(database, entry.Name()))
+		if err != nil {
+			return nil, err
+		}
+		all = append(all, p)
+	}
+	return all, nil
+}
+
+func read(directory string) (*installed, error) {
+	description, err := fields(filepath.Join(directory, "desc"))
+	if err != nil {
+		return nil, err
+	}
+	contents, err := fields(filepath.Join(directory, "files"))
+	if err != nil {
+		return nil, err
+	}
+	if len(description["NAME"]) != 1 {
+		return nil, fmt.Errorf("%s does not name its package", directory)
+	}
+	p := &installed{name: description["NAME"][0], provides: description["PROVIDES"], depends: description["DEPENDS"]}
+	for _, file := range contents["FILES"] {
+		if !filepath.IsLocal(file) || path.Clean(file) != strings.TrimSuffix(file, "/") {
+			return nil, fmt.Errorf("the package %s has a file at %q", p.name, file)
+		}
+		if strings.HasPrefix(file, shared) {
+			p.files = append(p.files, path.Clean(file))
+		}
+	}
+	return p, nil
+}
+
+// fields reads lists that each follow their name, such as %NAME%, and end with an empty line.
+func fields(file string) (map[string][]string, error) {
+	content, err := os.ReadFile(file)
+	if err != nil {
+		return nil, err
+	}
+	found, name := map[string][]string{}, ""
+	for line := range strings.Lines(string(content)) {
+		line = strings.TrimSuffix(line, "\n")
+		switch {
+		case line == "":
+			name = ""
+		case name == "" && strings.HasPrefix(line, "%") && strings.HasSuffix(line, "%"):
+			name = strings.Trim(line, "%")
+		default:
+			found[name] = append(found[name], line)
+		}
+	}
+	return found, nil
+}

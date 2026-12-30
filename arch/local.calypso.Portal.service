@@ -1,0 +1,4 @@
+[D-BUS Service]
+Name=local.calypso.Portal
+Exec=/usr/bin/false
+SystemdService=calypso-portal.service

@@ -1,0 +1,72 @@
+package confine
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"syscall"
+
+	"github.com/jmeekerdev/calypso/internal/mounts"
+	"github.com/jmeekerdev/calypso/internal/pacman"
+)
+
+// sharedDir has the files of all packages, unless the distribution keeps them apart.
+const sharedDir = "/usr"
+
+// alwaysHidden are what somebody has installed without a package, also our own starters, and lists of all menu entries.
+var alwaysHidden = []string{"/usr/local", "/usr/share/applications/mimeinfo.cache", "/usr/share/applications/intent.cache"}
+
+// drivers are names that packages for graphics cards share. Programs do not depend on them, because the card decides.
+var drivers = []string{"opengl-driver", "vulkan-driver", "libva-driver"}
+
+// showPackages shows only the files of packages that the program needs, and those that belong to no package.
+func (s Spec) showPackages(source, target string) error {
+	var optional []string
+	if s.Graphics {
+		optional = drivers
+	}
+	hidden, err := pacman.Hidden(pacman.Database, s.Packages, optional)
+	if err != nil {
+		return err
+	}
+	// The other mount covers this one, so that the program never sees it.
+	if err := mounts.At("tmpfs", target, "tmpfs", mounts.Restricted, "mode=0755"); err != nil {
+		return err
+	}
+	for _, path := range outermost(slices.Concat(hidden, alwaysHidden)) {
+		if err := remove(target + strings.TrimPrefix(path, source)); err != nil {
+			return fmt.Errorf("hide %s: %w", path, err)
+		}
+	}
+	err = mounts.At("overlay", target, "overlay", syscall.MS_RDONLY|syscall.MS_NOSUID|syscall.MS_NODEV, "lowerdir="+target+":"+source)
+	if err != nil {
+		return fmt.Errorf("hide files of other packages: %w", err)
+	}
+	return nil
+}
+
+// outermost leaves out what is hidden with its directory already.
+func outermost(paths []string) []string {
+	slices.Sort(paths)
+	paths = slices.Compact(paths)
+	all := map[string]bool{}
+	for _, path := range paths {
+		all[path] = true
+	}
+	return slices.DeleteFunc(paths, func(path string) bool {
+		for path != "/" {
+			if path = filepath.Dir(path); all[path] {
+				return true
+			}
+		}
+		return false
+	})
+}
+
+// remove creates what an overlay takes for a file that is gone.
+func remove(path string) error {
+	return errors.Join(os.MkdirAll(filepath.Dir(path), 0o755), syscall.Mknod(path, syscall.S_IFCHR, 0))
+}

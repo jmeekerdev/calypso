@@ -28,14 +28,20 @@ func shellOf(a start) (devshell.Shell, error) {
 	return shell, nil
 }
 
-// searchPath joins places in the order in which programs look there. Empty ones would mean the current folder.
+// searchPath joins places in the order in which programs look there, each once. Empty ones would mean the current folder.
 func searchPath(places ...string) string {
-	return strings.Join(slices.DeleteFunc(places, func(place string) bool { return place == "" }), ":")
+	var list []string
+	for place := range strings.SplitSeq(strings.Join(places, ":"), ":") {
+		if place != "" && !slices.Contains(list, place) {
+			list = append(list, place)
+		}
+	}
+	return strings.Join(list, ":")
 }
 
 // programPath prefers the application's own programs, then those of the project, and then those of the configuration.
 func programPath(p policy.Application, shell map[string]string) string {
-	places := []string{filepath.Join(p.Package, programs), shell["PATH"]}
+	places := []string{filepath.Join(p.Root(), programs), shell["PATH"]}
 	for _, tool := range p.Tools {
 		places = append(places, filepath.Join(tool, programs))
 	}

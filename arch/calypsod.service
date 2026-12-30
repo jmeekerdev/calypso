@@ -1,0 +1,19 @@
+# The NixOS module has the same settings.
+[Unit]
+Description=Starts isolated applications
+
+[Service]
+Type=notify
+ExecStart=/usr/bin/calypsod
+Restart=on-failure
+Delegate=true
+DelegateSubgroup=daemon
+PrivateMounts=true
+RuntimeDirectory=calypso
+RuntimeDirectoryMode=0700
+StateDirectory=calypso
+StateDirectoryMode=0700
+TasksMax=infinity
+
+[Install]
+WantedBy=multi-user.target

@@ -56,14 +56,14 @@ var ways = map[string]struct {
 func spec(p policy.Application, r application.Request, at places) confine.Spec {
 	runtimeDir := runtimedir.Path(at.id)
 	s := confine.Spec{
-		Command: append([]string{filepath.Join(p.Package, programs, r.Program)}, r.Arguments...), UID: at.id, GID: at.id,
+		Command: append([]string{filepath.Join(p.Root(), programs, r.Program)}, r.Arguments...), UID: at.id, GID: at.id,
 		Environment: slices.Concat(application.Harmless(r.Environment), systemEnvironment(p, at.shared, at.shell.Variables),
 			[]string{"HOME=" + layout.ApplicationHome, "USER=user", "LOGNAME=user", "XDG_RUNTIME_DIR=" + runtimeDir}),
 		Client: p.Allows(policy.NetworkClient), Server: p.Allows(policy.NetworkServer), Interfaces: p.Allows(policy.NetworkInterfaces),
 		Application: confine.Application{
 			Graphics:      p.Allows(policy.GPUGraphics) || p.Allows(policy.GPUCompute),
 			IsolatesParts: p.Allows(policy.InnerSandbox),
-			Home:          cmp.Or(at.folder, layout.ApplicationHome), Settings: settings(p), Closure: p.Closure, Store: at.shell.Paths, Files: ownFiles(p, at.id),
+			Home:          cmp.Or(at.folder, layout.ApplicationHome), Settings: settings(p), Closure: p.Closure, Packages: p.Packages, Store: at.shell.Paths, Files: ownFiles(p, at.id),
 			Shown: []confine.Shown{
 				{Source: at.data, Target: layout.ApplicationHome, Directory: true}, {Source: at.runtime, Target: runtimeDir, Directory: true},
 			},

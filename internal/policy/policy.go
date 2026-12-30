@@ -39,8 +39,9 @@ type Policy struct {
 // Program is one that works for applications.
 type Program struct {
 	Path string `json:"path"`
-	// Closure is the same as that of an application.
-	Closure string `json:"closure,omitempty"`
+	// Closure and Packages are the same as those of an application.
+	Closure  string   `json:"closure,omitempty"`
+	Packages []string `json:"packages,omitempty"`
 }
 
 // Application is a program with everything that belongs to it.
@@ -50,6 +51,8 @@ type Application struct {
 	Package string `json:"package"`
 	// Closure is a file that lists all it needs of /nix/store, one path in each line. It sees nothing else there.
 	Closure string `json:"closure,omitempty"`
+	// Packages of the distribution are what it sees of /usr, with all that they need. It then has its programs there, and not in Package.
+	Packages []string `json:"packages,omitempty"`
 	// Permissions are all that it may ever have.
 	Permissions []Permission `json:"permissions,omitempty"`
 	// Users are those who have it, or everyone if there are none.
@@ -92,6 +95,9 @@ func (p Policy) check() error {
 	if relative(p.SoundServer.Path) || relative(p.SoundServer.Closure) || relative(p.Shared) || relative(p.NixStore) {
 		return errors.New("the sound server, what is shared or Nix is not a full path")
 	}
+	if err := checkSource("the sound server", p.SoundServer.Closure, p.SoundServer.Packages); err != nil {
+		return err
+	}
 	seen := map[string]bool{}
 	for _, a := range p.Applications {
 		if seen[a.Name] {
@@ -112,7 +118,7 @@ func (a Application) check() error {
 	case !filepath.IsAbs(a.Package) || relative(a.Closure):
 		return fmt.Errorf("the package of %s is not a full path", a.Name)
 	}
-	if err := errors.Join(a.checkPermissions(), a.checkNetwork(), a.checkFolders()); err != nil {
+	if err := errors.Join(checkSource(a.Name, a.Closure, a.Packages), a.checkPermissions(), a.checkNetwork(), a.checkFolders()); err != nil {
 		return err
 	}
 	if i := slices.IndexFunc(a.Sockets, badPath); i >= 0 {
@@ -120,6 +126,20 @@ func (a Application) check() error {
 	}
 	if i := slices.IndexFunc(a.Tools, badTool); i >= 0 {
 		return fmt.Errorf("%s cannot have the tools %q", a.Name, a.Tools[i])
+	}
+	return nil
+}
+
+// packageName is what pacman accepts.
+var packageName = regexp.MustCompile(`^[a-z0-9@_+][a-z0-9@._+-]*$`)
+
+// checkSource makes sure that there is one way to find out what a program needs.
+func checkSource(name, closure string, packages []string) error {
+	if closure != "" && len(packages) > 0 {
+		return fmt.Errorf("%s has both a closure and packages", name)
+	}
+	if i := slices.IndexFunc(packages, func(p string) bool { return !packageName.MatchString(p) }); i >= 0 {
+		return fmt.Errorf("%s cannot have the package %q", name, packages[i])
 	}
 	return nil
 }
@@ -195,6 +215,14 @@ func badPath(path string) bool {
 }
 
 func within(path, folder string) bool { return path == folder || strings.HasPrefix(path, folder+"/") }
+
+// Root is the directory in which the application itself finds its programs and data.
+func (a Application) Root() string {
+	if len(a.Packages) > 0 {
+		return "/usr"
+	}
+	return a.Package
+}
 
 // Allows reports whether the application may ever have a permission.
 func (a Application) Allows(permission Permission) bool {

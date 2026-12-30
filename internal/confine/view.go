@@ -35,7 +35,7 @@ func (s Spec) enterView() error {
 	}
 	root := layout.NextRoot
 	for _, step := range []func(string) error{
-		showSystem, s.showStore, s.showSettings, s.mountKernelFiles, mountDevices, mountEmpty, s.showGraphics, s.show, s.showLent, protectData, s.storeFiles,
+		s.showSystem, s.showStore, s.showSettings, s.mountKernelFiles, mountDevices, mountEmpty, s.showGraphics, s.show, s.showLent, protectData, s.storeFiles,
 		mounts.ProtectPrograms,
 	} {
 		if err := step(root); err != nil {
@@ -46,12 +46,19 @@ func (s Spec) enterView() error {
 }
 
 // showSystem starts with nothing, so that whatever else a machine has stays hidden.
-func showSystem(root string) error {
+func (s Spec) showSystem(root string) error {
 	if err := mounts.At("tmpfs", root, "tmpfs", syscall.MS_NOSUID|syscall.MS_NODEV, "mode=0755,size=1m"); err != nil {
 		return err
 	}
 	for _, path := range systemDirectories {
-		if err := showProtected(path, root+path); err != nil && !errors.Is(err, os.ErrNotExist) {
+		if _, err := os.Lstat(path); errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		show := showProtected
+		if path == sharedDir && len(s.Packages) > 0 {
+			show = s.showPackages
+		}
+		if err := show(path, root+path); err != nil {
 			return err
 		}
 	}

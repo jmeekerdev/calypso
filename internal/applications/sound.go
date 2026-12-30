@@ -23,7 +23,7 @@ func soundSpec(s confine.Spec, at places) confine.Spec {
 			"XDG_RUNTIME_DIR=/run", "PIPEWIRE_REMOTE=" + layout.ApplicationSound,
 		},
 		Application: confine.Application{
-			Files: s.Files, Settings: soundServerSettings, Closure: at.soundServer.Closure,
+			Files: s.Files, Settings: soundServerSettings, Closure: at.soundServer.Closure, Packages: at.soundServer.Packages,
 			// It has its own socket already, but refuses to start if there is nothing at that path.
 			Shown: []confine.Shown{{Source: at.sockets.path(application.Sound), Target: layout.ApplicationSound}, {Source: at.sound, Target: at.sound}},
 		},

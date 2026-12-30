@@ -1,0 +1,9 @@
+[Unit]
+Description=Answers isolated applications that ask for files, links and settings
+
+[Service]
+Type=dbus
+BusName=local.calypso.Portal
+ExecStart=/usr/bin/calypso-portal quickadapt-dialog
+# Other applications that it has started stay when it ends.
+KillMode=process

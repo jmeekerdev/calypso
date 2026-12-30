@@ -18,5 +18,9 @@ It works on applications that your distribution has installed. There is no packa
 nix develop
 go test -race ./...
 golangci-lint run
-nix build .#checks.x86_64-linux.{application,firefox,sound,update,video}   # in virtual machines
+nix build .#checks.x86_64-linux.{application,arch,firefox,sound,update,video}   # in virtual machines
 ```
+
+## License
+
+[MIT](LICENSE)

@@ -14,8 +14,8 @@ var (
 	basicSettings = []string{"fonts", "ld.so.cache", "localtime", "zoneinfo"}
 	// They say how names of other machines and services are found.
 	networkSettings = []string{"gai.conf", "host.conf", "hosts", "nsswitch.conf", "protocols", "resolv.conf", "services"}
-	// They say whom to trust.
-	certificates = []string{"ssl/certs", "ssl/trust-source"}
+	// They say whom to trust. OpenSSL reads the last one on Arch.
+	certificates = []string{"ssl/certs", "ssl/trust-source", "ssl/cert.pem"}
 	// They lead programs that know only ALSA to PipeWire.
 	soundSettings = []string{"alsa", "asound.conf"}
 	// The server for PulseAudio is a part of PipeWire.
@@ -57,13 +57,13 @@ func ownFiles(p policy.Application, id uint32) map[string]string {
 
 // systemEnvironment tells where programs, icons and languages are.
 func systemEnvironment(p policy.Application, shared string, shell map[string]string) []string {
-	path, data := "PATH="+programPath(p, shell), searchPath(filepath.Join(p.Package, "share"), shell["XDG_DATA_DIRS"])
+	path, own := "PATH="+programPath(p, shell), filepath.Join(p.Root(), "share")
 	if shared == "" {
-		return []string{path, "XDG_DATA_DIRS=" + data + ":" + layout.DataPath}
+		return []string{path, "XDG_DATA_DIRS=" + searchPath(own, shell["XDG_DATA_DIRS"], layout.DataPath)}
 	}
 	common := filepath.Join(shared, "share")
 	return []string{
-		path, "XDG_DATA_DIRS=" + data + ":" + common,
+		path, "XDG_DATA_DIRS=" + searchPath(own, shell["XDG_DATA_DIRS"], common),
 		"XCURSOR_PATH=" + filepath.Join(common, "icons"), "LOCALE_ARCHIVE=" + filepath.Join(shared, "lib/locale/locale-archive"),
 	}
 }

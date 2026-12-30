@@ -58,6 +58,8 @@ type Application struct {
 	Settings []string `json:"settings"`
 	// Closure is a file that lists what the program sees of /nix/store.
 	Closure string `json:"closure"`
+	// Packages of the distribution are all that the program sees of /usr, with those that they need. Without any, it sees all of /usr.
+	Packages []string `json:"packages,omitempty"`
 	// Store lists more of it, which is known only when the program starts.
 	Store []string `json:"store,omitempty"`
 	// Files are made for this program, by their paths.

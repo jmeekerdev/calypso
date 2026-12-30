@@ -1,0 +1,11 @@
+[Unit]
+Description=Lets the test driver in
+Requires=dev-hvc0.device
+After=dev-hvc0.device
+
+[Service]
+ExecStart=/usr/local/bin/backdoor
+KillSignal=SIGHUP
+
+[Install]
+WantedBy=multi-user.target

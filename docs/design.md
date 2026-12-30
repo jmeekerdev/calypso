@@ -4,7 +4,7 @@
 
 - **Name:** Calypso, from the Greek for "to conceal". She kept Odysseus on an island that he could not leave without permission.
 - **What it isolates:** applications that the distribution has installed. There is no format or repository of our own.
-- **First system:** NixOS, with niri and quickAdapt. Others follow once this works every day.
+- **First system:** NixOS, with niri and quickAdapt. The second one is Arch, which is under construction.
 - **Language:** Go, with the standard library only.
 - **UIDs:** applications get 2013265920 to 2014314495. This is above what systemd reserves for containers and NixOS for subordinate IDs, and below what systemd reserves for foreign images.
 - **Portal:** ours is `local.calypso.Portal` on the message bus. The filter leads isolated applications there from the public name, and everything else keeps the portal of the desktop.
@@ -43,6 +43,7 @@
 - `process`: starting applications in control groups of their own
 - `wrap`: replacing packages
 - `devshell`: what the shell of `nix develop` offers
+- `pacman`: which files belong to packages that an application does not need
 - `layout`: all paths
 
 ## How an application starts
@@ -73,7 +74,7 @@ Without a permission, the configuration or a question. Everything else is hidden
 | What | Why |
 |---|---|
 | On NixOS, its package with all that this refers to in `/nix/store`, and `/bin/sh` | Nothing starts without them. The rest of the store shows what is installed and how the machine is set up, including nearly all of `/etc`. |
-| Elsewhere, `/usr`, `/bin`, `/lib` and the like | The same, but packages cannot be told apart there yet (step 7). |
+| On Arch, its packages with all that they depend on in `/usr`, and the group `base` | The same. Packages do not say what they need of `base`, which every machine has. See below. |
 | `/etc`: `fonts`, `localtime`, `zoneinfo`, `ld.so.cache` | Text, local time and finding libraries. |
 | `/etc`: `passwd`, `group`, `machine-id`, and without a network `hosts` and `nsswitch.conf`, all made for it | Programs expect them. They name only the application's own account, and the ID is not that of the machine. |
 | Icons, sounds, file types and languages of the system | The look. Icons of other applications are left out. |
@@ -219,6 +220,19 @@ programs.calypso = {
 - D-Bus services that start something outside `bin` are left out, because they would not be isolated. A menu entry like that stops the build.
 - The build also stops if the package is in `environment.systemPackages` as well, or if the kernel is older than 7.4. A second copy in a user's own packages goes unnoticed.
 - X11 needs parts of a later step, and only Firefox has tried `sandbox.inner`. Files and links need no permission, because the user decides each time. With `links.open`, web links open at once.
+
+## On Arch
+
+All programs share `/usr` there. The policy names the packages of an application, and the daemon asks the database of pacman at each start which others they depend on.
+
+- **How others are hidden:** an overlay lies over `/usr`, with a mark for each file of another package that makes it look removed. Nothing is copied, and a start takes less than a fifth of a second in the VM.
+- **If the database cannot be read**, or a package is not installed, the application does not start.
+- **Drivers** of graphics cards come with `gpu.*`, because no package depends on the one that fits the card.
+- **Still visible:** files that belong to no package, such as caches. `/usr/local` and lists of all menu entries are hidden. The dependencies are generous: Firefox alone has 255 packages with about 900 programs, all of which stay inside the isolation.
+- **Optional dependencies are hidden**, unless the policy names them.
+- **While packages change**, a running application keeps the files that it has used, and sees new ones otherwise, also those of new packages. It should be started again after an update, as without isolation.
+
+`docs/plan.md` has what is still missing.
 
 ## Permissions
 
