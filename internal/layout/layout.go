@@ -60,6 +60,8 @@ const (
 	ApplicationSound   = "/run/pipewire.sock"
 	// ApplicationX11 is where programs look for the first X server.
 	ApplicationX11 = "/tmp/.X11-unix/X0"
+	// ApplicationSockets has those of the user that it may use. Links in its runtime directory lead there.
+	ApplicationSockets = "/run/sockets"
 	// ApplicationFiles has what a person lets the application use of their own files.
 	ApplicationFiles = "/run/open"
 )

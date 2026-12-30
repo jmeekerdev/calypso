@@ -1,0 +1,1 @@
+user_pref("browser.startup.homepage", "http://127.0.0.1:8080/old.html");

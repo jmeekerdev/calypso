@@ -27,12 +27,15 @@ Left for later:
 
 - If a desktop lists its screens but not its windows, an application that wants both gets no dialog. It should offer what there is.
 
-## 4. Firefox every day
+## 4. Firefox every day (built, not tried by hand)
 
-- quickAdapt's Firefox extension talks to its daemon through a native messaging host. Isolation breaks that, so decide how it gets through.
-- Bring an existing profile into the application's data, on request.
-- Isolation needs the Landlock of Linux 7.4, even without `sandbox.inner`, and the NixOS module refuses older kernels. Decide whether they should be supported.
-- Firefox needs `media.webrtc.camera.allow-pipewire`, and Chromium `--enable-features=WebRtcPipeWireCamera`, for the camera.
+`docs/firefox.md` has the configuration. The VM test `firefox` covers pages, Firefox's own isolation of them, an extension with a helper, links and files while it runs, the camera, and moving a profile. It uses the ESR edition, which accepts an unsigned extension.
+
+Still to do:
+
+- Try it every day on the real machine, with quickAdapt's extension.
+- Downloads land in the application's own home. Decide how they get out: ask for a place each time, or share a directory.
+- Chromium needs `--enable-features=WebRtcPipeWireCamera` for the camera, and has not been tried.
 
 ## 5. Hardening
 
@@ -45,7 +48,7 @@ The order of `audit.md`, together with tests that attack:
 3. No connections to servers on the machine itself with `network.client`.
 4. Fuzzing the message bus filter, the protocols and the portal.
 
-Better before step 4 than after, if Firefox takes longer.
+This comes next, before Firefox has had to deal with the whole internet for long.
 
 ## 6. A second distribution
 

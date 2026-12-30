@@ -60,6 +60,11 @@ with subtest("data stays, and belongs to one application"):
 with subtest("permissions add the network and the graphics card"):
     expect(permitted, connect="yes", listen="yes", graphics="yes")
 
+with subtest("an application reaches only those sockets of the user that are declared"):
+    machine.succeed("test -S /run/user/1000/hub/declared.sock && test -S /run/user/1000/hub/other.sock")
+    expect(first, socket="no", other_socket="no")
+    expect(permitted, socket="yes", other_socket="no")
+
 with subtest("a file on the command line is lent"):
     expect(probe("probe /home/alice/given"), argument="yes", user_files="no")
 

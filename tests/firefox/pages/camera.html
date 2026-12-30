@@ -1,0 +1,12 @@
+<!doctype html>
+<title>loading</title>
+<video autoplay muted></video>
+<script>
+  // The title tells whether a picture has arrived.
+  const video = document.querySelector("video");
+  video.onresize = () => { document.title = `camera ${video.videoWidth}x${video.videoHeight}`; };
+  navigator.mediaDevices.getUserMedia({ video: true }).then(
+    (stream) => { video.srcObject = stream; },
+    (error) => { document.title = `camera ${error.name}`; },
+  );
+</script>

@@ -10,6 +10,8 @@
 - **Portal:** ours is `local.calypso.Portal` on the message bus. The filter leads isolated applications there from the public name, and everything else keeps the portal of the desktop.
 - **Dialogs:** they belong to quickAdapt, whose look they have. Calypso starts whatever program `programs.calypso.dialog` names, and talks to it in lines of JSON.
 - **Microphone:** our rules for WirePlumber put the question into metadata of PipeWire with the name `calypso`, which isolated applications cannot see. `calypso-run` watches it for its application, and lets the portal ask. The permission store of the desktop has no part in it.
+- **Sockets of the user:** the configuration can name sockets in `XDG_RUNTIME_DIR` for an application. `calypso-run` passes on what is said there, but no open files. This is how extensions of a browser reach programs outside, instead of a portal that starts helpers without isolation.
+- **Kernel:** Linux 7.4 or newer, without a fallback for older ones.
 - **Maintenance comes first:** no patched programs and no kernel of our own.
 
 ## The parts
@@ -32,6 +34,7 @@
 - `busfilter`, `dbus`: the filter for the message bus
 - `wayland`, `pipewire`: connections that are marked as isolated
 - `portal`, `menu`, `picker`, `dialog`: portals and their questions
+- `sockets`: connections of applications to sockets outside
 - `policy`: applications and permissions
 - `accounts`: the users of the machine, and whose session a process belongs to
 - `process`: starting applications in control groups of their own
@@ -51,7 +54,9 @@
 
 - An account (UID) for each person who uses it. The owner of its data directory is the record of that number.
 - Its own home, `/home/user`, and the programs and settings of the system. The view starts empty and gets only `/usr`, `/etc`, `/nix/store` and the like, so other data and the socket of the Nix daemon are not there.
-- Files that the user picks in the dialog or names on the command line, at `/run/open`. The user's own process opens each one, so nothing can be lent that the user cannot reach.
+- Files that the user picks in the dialog or names on the command line, at `/run/open`. Files on the command line are also lent to copies that already run, because many programs only pass them on. The user's own process opens each one, so nothing can be lent that the user cannot reach.
+- Those sockets of the user that the configuration names, at `/run/sockets`. Its runtime directory only has links to them, because the application could prepare that directory to lead root elsewhere.
+- Names on the message bus: those of its menu entries and services, and those in `busNames`.
 - One portal, ours. That of the desktop would take it for a program without isolation, and open files and links for it unasked.
 - Wayland through the security context protocol, so it cannot read the screen or the keyboard of others. A desktop without that protocol gets no isolated applications.
 
@@ -73,7 +78,7 @@ programs.calypso = {
 - With PipeWire, the module adds the rules to WirePlumber, and refuses to build without that. They take effect once WirePlumber starts again, such as with the next login.
 - D-Bus services that start something outside `bin` are left out, because they would not be isolated. A menu entry like that stops the build.
 - The build also stops if the package is in `environment.systemPackages` as well, or if the kernel is older than 7.4. A second copy in a user's own packages goes unnoticed.
-- X11 needs parts of a later step, and `sandbox.inner` has no VM test yet. Files and links need no permission: the user decides each time, except that web links of applications with `network.client` open at once.
+- X11 needs parts of a later step, and only Firefox has tried `sandbox.inner`. Files and links need no permission: the user decides each time, except that web links of applications with `network.client` open at once.
 
 ## Permissions
 
@@ -89,4 +94,5 @@ Sharing the screen asks every time, because someone has to choose what to share.
 
 - Programs that run without isolation, such as terminals and everything started from them. They have all rights of the user, and can change the answers.
 - The user, who can always start the real program directly.
+- Whoever listens at a socket that the configuration names. They take the application for the user.
 - Mistakes in the kernel that an application can reach. See `audit.md`.

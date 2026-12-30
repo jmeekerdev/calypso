@@ -40,6 +40,21 @@ let
         default = [ ];
         description = "Who has the application, or everyone if the list is empty.";
       };
+      busNames = mkOption {
+        type = types.listOf types.str;
+        default = [ ];
+        example = [ "org.mozilla.firefox" ];
+        description = "Names on the message bus that the application may have with all names below them, in addition to those of its menu entries and services.";
+      };
+      sockets = mkOption {
+        type = types.listOf (types.strMatching "[^/].*");
+        default = [ ];
+        example = [ "quickadapt/browser.sock" ];
+        description = ''
+          Sockets of the user that the application may use, by their paths in XDG_RUNTIME_DIR.
+          Whoever listens there takes the application for the user, so this can be a way out of the isolation.
+        '';
+      };
     };
   };
 
@@ -57,7 +72,12 @@ let
     applications = lib.mapAttrsToList (name: app: {
       inherit name;
       package = "${app.package}";
-      inherit (app) permissions users;
+      inherit (app)
+        permissions
+        users
+        busNames
+        sockets
+        ;
     }) cfg.applications;
   }
   // lib.optionalAttrs sound.enable { soundServer = "${sound.package}/bin/pipewire-pulse"; };

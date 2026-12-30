@@ -35,6 +35,10 @@ type Application struct {
 	Permissions []Permission `json:"permissions,omitempty"`
 	// Users are those who have it, or everyone if there are none.
 	Users []string `json:"users,omitempty"`
+	// BusNames are those that it may have on the message bus, in addition to those of its menu entries and services.
+	BusNames []string `json:"busNames,omitempty"`
+	// Sockets of the user that it may use, by their paths in the user's runtime directory. Whoever listens there must expect anything.
+	Sockets []string `json:"sockets,omitempty"`
 }
 
 // Load reads a policy, and refuses one that is wrong anywhere.
@@ -75,8 +79,16 @@ func (p Policy) check() error {
 				return fmt.Errorf("%s has the unknown permission %q", a.Name, permission)
 			}
 		}
+		if i := slices.IndexFunc(a.Sockets, badSocket); i >= 0 {
+			return fmt.Errorf("%s cannot have the socket %q", a.Name, a.Sockets[i])
+		}
 	}
 	return nil
+}
+
+// badSocket finds paths that lead out of the runtime directory, or could have several spellings.
+func badSocket(path string) bool {
+	return path == "." || !filepath.IsLocal(path) || filepath.Clean(path) != path
 }
 
 // Allows reports whether the application may ever have a permission.

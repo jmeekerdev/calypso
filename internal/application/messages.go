@@ -34,6 +34,8 @@ type Offer struct {
 	// Instance is another one each time.
 	Instance string   `json:"instance"`
 	Sockets  []string `json:"sockets"`
+	// UserSockets are the paths in the user's runtime directory to which some of the sockets lead, by their names.
+	UserSockets map[string]string `json:"userSockets,omitempty"`
 	// BusNames are those that the application may have on the message bus.
 	BusNames []string `json:"busNames"`
 	// Plays and Records allow using speakers and the microphone.

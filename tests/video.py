@@ -3,10 +3,9 @@ import re
 # Offers a screen in the way of GNOME, which niri has, too. The desktop of this test does not.
 in_session(
     "(mutter --headless --no-x11 --virtual-monitor 640x480 --wayland-display=shared >/tmp/mutter 2>&1) &"
-    "systemctl --user start wireplumber; timeout 15 sh -c '"
-    "until busctl --user status org.gnome.Mutter.ScreenCast; do sleep 0.2; done >/dev/null 2>&1;"
-    "until pw-cli ls Node | grep -q Video/Source; do sleep 0.2; done'; pw-cli ls Node; cat /tmp/mutter"
+    "timeout 15 sh -c 'until busctl --user status org.gnome.Mutter.ScreenCast; do sleep 0.2; done' >/dev/null 2>&1; cat /tmp/mutter"
 )
+wait_for_camera()
 nodes = re.split(r"^\s*id (\d+),", in_session("pw-cli ls Node"), flags=re.MULTILINE)
 camera = next(number for number, about in zip(nodes[1::2], nodes[2::2]) if "Video/Source" in about)
 

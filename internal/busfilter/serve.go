@@ -11,13 +11,12 @@ import (
 	"sync"
 
 	"github.com/jmeekerdev/calypso/internal/dbus"
+	"github.com/jmeekerdev/calypso/internal/sockets"
 )
 
 const (
 	busPath = dbus.ObjectPath("/org/freedesktop/DBus")
-	// mostConnections is far above what programs need.
-	mostConnections = 64
-	changes         = "type='signal',sender='org.freedesktop.DBus',member='NameOwnerChanged'"
+	changes = "type='signal',sender='org.freedesktop.DBus',member='NameOwnerChanged'"
 )
 
 // Address returns the path of the user's bus, or nothing if there is none.
@@ -44,30 +43,10 @@ func Address(address, runtimeDir string) string {
 
 // Serve connects the application behind a listening socket with the bus, until the returned function is called.
 func Serve(bus string, own []string, listening *os.File) (end func(), err error) {
-	listener, err := net.FileListener(listening)
-	if err != nil {
-		return nil, err
-	}
-	unix, ok := listener.(*net.UnixListener)
-	if !ok {
-		return nil, errors.Join(errors.New("the socket for the message bus is of another kind"), listener.Close())
-	}
-	go func() {
-		places := make(chan struct{}, mostConnections)
-		for {
-			places <- struct{}{}
-			socket, err := unix.AcceptUnix()
-			if err != nil {
-				return
-			}
-			go func() {
-				defer func() { <-places }()
-				// The application notices the end of the connection, and there is nobody else to tell.
-				_ = connect(bus, own, socket)
-			}()
-		}
-	}()
-	return func() { _ = unix.Close() }, nil
+	return sockets.Serve(listening, func(socket *net.UnixConn) {
+		// The application notices the end of the connection, and there is nobody else to tell.
+		_ = connect(bus, own, socket)
+	})
 }
 
 // link is one connection of the application, and the one to the bus that belongs to it.

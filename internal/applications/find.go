@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/jmeekerdev/calypso/internal/layout"
 	"github.com/jmeekerdev/calypso/internal/policy"
 )
 
@@ -37,12 +38,20 @@ func find(m policy.Policy, user, program string) (policy.Application, error) {
 // ownName is what the message bus accepts.
 var ownName = regexp.MustCompile(`^[A-Za-z_-][A-Za-z0-9_-]*(\.[A-Za-z_-][A-Za-z0-9_-]*)+$`)
 
-// reserved names have standard services, for which no application may stand in.
-const reserved = "org.freedesktop."
+// free tells whether the bus accepts a name, and nobody may rely on finding something else there.
+func free(name string) bool {
+	return ownName.MatchString(name) && !strings.HasPrefix(name, "org.freedesktop.") && name != layout.Portal
+}
 
 // busNames lists the names that the application may have on the message bus.
 func busNames(p policy.Application) ([]string, error) {
 	names := []string{"org.mpris.MediaPlayer2." + strings.ReplaceAll(p.Name, ".", "_")}
+	for _, name := range p.BusNames {
+		if !free(name) {
+			return nil, fmt.Errorf("no application can have the name %q", name)
+		}
+		names = append(names, name)
+	}
 	for directory, extension := range map[string]string{menuEntries: ".desktop", busServices: ".service"} {
 		entries, err := os.ReadDir(filepath.Join(p.Package, directory))
 		if err != nil && !errors.Is(err, fs.ErrNotExist) {
@@ -50,7 +59,7 @@ func busNames(p policy.Application) ([]string, error) {
 		}
 		for _, entry := range entries {
 			name, found := strings.CutSuffix(entry.Name(), extension)
-			if found && ownName.MatchString(name) && !strings.HasPrefix(name, reserved) {
+			if found && free(name) {
 				names = append(names, name)
 			}
 		}

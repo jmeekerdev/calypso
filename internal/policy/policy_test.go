@@ -48,6 +48,12 @@ func TestWrongPoliciesAreRefused(t *testing.T) {
 		`{"applications": [{"name": "", "package": "/a"}]}`:                                     false,
 		`{"applications": [{"name": "a", "package": "/a"}, {"name": "a", "package": "/b"}]}`:    false,
 		`{"applications": [{"name": "notes", "package": "/a", "permissions": ["everything"]}]}`: false,
+		`{"applications": [{"name": "notes", "package": "/a", "sockets": ["hub/x.sock"]}]}`:     true,
+		`{"applications": [{"name": "notes", "package": "/a", "sockets": ["../x.sock"]}]}`:      false,
+		`{"applications": [{"name": "notes", "package": "/a", "sockets": ["/run/x.sock"]}]}`:    false,
+		`{"applications": [{"name": "notes", "package": "/a", "sockets": ["hub//x.sock"]}]}`:    false,
+		`{"applications": [{"name": "notes", "package": "/a", "sockets": ["."]}]}`:              false,
+		`{"applications": [{"name": "notes", "package": "/a", "sockets": [""]}]}`:               false,
 		`{"applications": [{"name": "notes", "package": "/a", "user": ["ann"]}]}`:               false,
 	} {
 		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {

@@ -320,6 +320,9 @@ func (s *Server) launchAt(connection application.Connection, i *instance, at pla
 		stopHelpers()
 		return sockets.remove()
 	}
+	if err := s.showCopies(i); err != nil {
+		s.Log("show files to running copies of %s: %v", a.name, err)
+	}
 	if i.program, err = s.Launch(started); err != nil {
 		return nil, errors.Join(err, release())
 	}
@@ -338,6 +341,9 @@ func (s *Server) prepare(connection application.Connection, i *instance, at *pla
 		return files, err
 	}
 	at.accepted = decision.Sockets
+	if err := linkUserSockets(i.application, *at); err != nil {
+		return files, err
+	}
 	// What cannot be lent anymore is as good as gone, which must not keep the application from starting.
 	again, _ := s.lend(i.borrower, decision.Files, remembered)
 	for path, file := range again {
@@ -358,6 +364,8 @@ func offer(connection application.Connection, a start, s *sockets) (application.
 	if plays || records || a.asksToRecord {
 		names = append(names, application.Sound)
 	}
+	userSockets := userSockets(a.application)
+	names = append(names, slices.Sorted(maps.Keys(userSockets))...)
 	for _, name := range names {
 		if err := s.listen(name); err != nil {
 			return application.Decision{}, nil, err
@@ -369,7 +377,7 @@ func offer(connection application.Connection, a start, s *sockets) (application.
 	}
 	return s.offer(connection, application.Offer{
 		Application: a.application.Name, Instance: a.name, BusNames: busNames, Remembered: a.remembered,
-		Plays: plays, Records: records, AsksToRecord: a.asksToRecord,
+		Plays: plays, Records: records, AsksToRecord: a.asksToRecord, UserSockets: userSockets,
 	})
 }
 

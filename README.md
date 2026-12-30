@@ -7,6 +7,7 @@ It works on applications that your distribution has installed. There is no packa
 **Status:** under construction, and not ready for daily use. On NixOS, simple graphical applications run isolated. They can ask for files, open links, play sound, and use the microphone, camera and screen once you allow it.
 
 - [docs/design.md](docs/design.md): how it works, and what is decided
+- [docs/firefox.md](docs/firefox.md): Firefox on NixOS
 - [docs/plan.md](docs/plan.md): what comes next
 - [docs/audit.md](docs/audit.md): known gaps
 
@@ -16,5 +17,5 @@ It works on applications that your distribution has installed. There is no packa
 nix develop
 go test -race ./...
 golangci-lint run
-nix build .#checks.x86_64-linux.{application,sound,video}   # in virtual machines
+nix build .#checks.x86_64-linux.{application,firefox,sound,video}   # in virtual machines
 ```

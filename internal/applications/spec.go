@@ -55,10 +55,14 @@ func spec(p policy.Application, r application.Request, at places) confine.Spec {
 		},
 	}
 	for _, name := range at.accepted {
-		way := ways[name]
+		way, ok := ways[name]
+		if !ok {
+			continue // It is one of the user, which is shown elsewhere.
+		}
 		s.Shown = append(s.Shown, confine.Shown{Source: at.sockets.path(name), Target: way.target})
 		s.Environment = append(s.Environment, way.environment...)
 	}
+	s.Shown = append(s.Shown, showUserSockets(p, at)...)
 	if playsPulse(at) {
 		// The path is the same outside, because the sound server recognizes its socket by it.
 		s.Shown = append(s.Shown, confine.Shown{Source: at.sound, Target: at.sound})

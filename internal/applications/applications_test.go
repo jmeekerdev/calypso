@@ -60,6 +60,17 @@ func TestNamesOnTheBusFollowMenuEntriesAndServices(t *testing.T) {
 	}
 }
 
+func TestDeclaredNamesOnTheBus(t *testing.T) {
+	for name, want := range map[string]bool{
+		"org.example.Notes": true, "notes": false, "org.example.*": false, "org.freedesktop.Notifications": false, "local.calypso.Portal": false,
+	} {
+		p := policy.Application{Name: "notes", Package: t.TempDir(), BusNames: []string{name}}
+		if got, err := busNames(p); (err == nil) != want || slices.Contains(got, name) != want {
+			t.Errorf("%s: got %q, %v", name, got, err)
+		}
+	}
+}
+
 func TestIDsFollowTheHighestOne(t *testing.T) {
 	const first, last = policy.FirstApplicationID, policy.LastApplicationID
 	for _, tc := range []struct {

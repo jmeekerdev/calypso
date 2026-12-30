@@ -89,3 +89,25 @@ func TestOnlyOwnRunningApplicationsAreShared(t *testing.T) {
 		t.Error("still known after the end")
 	}
 }
+
+// running stands for a program that has started.
+type running struct{ Program }
+
+func TestCopiesAreTheSameApplicationOfTheSameUser(t *testing.T) {
+	s := Server{instances: map[int]*instance{}}
+	started, starting := make(chan struct{}), make(chan struct{})
+	close(started)
+	add := func(pid int, name string, uid uint32, ready chan struct{}, program Program) *instance {
+		i := &instance{start: start{user: accounts.User{UID: uid}, application: policy.Application{Name: name}}, ready: ready, program: program}
+		s.register(pid, i)
+		return i
+	}
+	first := add(1, "notes", 1000, started, running{})
+	add(2, "notes", 1001, started, running{})
+	add(3, "other", 1000, started, running{})
+	add(4, "notes", 1000, starting, nil)
+	add(5, "notes", 1000, started, nil)
+	if got := s.copies(add(6, "notes", 1000, starting, nil)); len(got) != 1 || got[0] != first {
+		t.Errorf("got %d copies", len(got))
+	}
+}

@@ -1,0 +1,88 @@
+{ pkgs, lib, ... }:
+let
+  extension = pkgs.runCommand "reporter.xpi" { nativeBuildInputs = [ pkgs.zip ]; } ''
+    cd ${./firefox} && zip -q $out manifest.json background.js
+  '';
+  host = pkgs.writeTextDir "lib/mozilla/native-messaging-hosts/reporter.json" (
+    builtins.toJSON {
+      name = "reporter";
+      description = "Passes messages on";
+      path = pkgs.writeShellScript "reporter" "exec ${lib.getExe pkgs.python3} ${./firefox/host.py}";
+      type = "stdio";
+      allowed_extensions = [ "reporter@test" ];
+    }
+  );
+  # Only this edition accepts extensions that Mozilla has not signed.
+  firefox = pkgs.firefox-esr.override {
+    nativeMessagingHosts = [ host ];
+    extraPolicies = {
+      DisableTelemetry = true;
+      OverrideFirstRunPage = "";
+      ExtensionSettings."reporter@test" = {
+        installation_mode = "force_installed";
+        install_url = "file://${extension}";
+      };
+      # Without this, it looks for cameras in /dev, where there are none.
+      Preferences."media.webrtc.camera.allow-pipewire".Value = true;
+      Preferences."media.navigator.permission.disabled".Value = true;
+      Preferences."xpinstall.signatures.required" = {
+        Value = false;
+        Status = "locked";
+      };
+    };
+  };
+in
+{
+  name = "calypso-firefox";
+
+  nodes.machine = {
+    imports = [
+      ./desktop.nix
+      ./camera.nix
+    ];
+    virtualisation.memorySize = lib.mkForce 4096;
+    virtualisation.cores = 2;
+
+    programs.calypso.applications.firefox = {
+      package = firefox;
+      permissions = [
+        "camera"
+        "network.client"
+        "sandbox.inner"
+      ];
+      # A second start looks for the first one there.
+      busNames = [ "org.mozilla.firefox" ];
+      sockets = [ "hub/browser.sock" ];
+    };
+
+    systemd.user.sockets.hub = {
+      wantedBy = [ "sockets.target" ];
+      listenStreams = [ "%t/hub/browser.sock" ];
+      socketConfig.Accept = true;
+    };
+    systemd.user.services."hub@".serviceConfig = {
+      ExecStart = "${pkgs.coreutils}/bin/tee -a /tmp/heard";
+      StandardInput = "socket";
+      StandardOutput = "null";
+    };
+
+    systemd.tmpfiles.rules = [
+      "C /home/alice/local.html 0600 alice users - ${./firefox/pages/local.html}"
+    ];
+
+    # A profile from the time before isolation, which opens a page of its own.
+    environment.etc."before/firefox/profiles.ini".source = ./firefox/profiles.ini;
+    environment.etc."before/firefox/old/user.js".source = ./firefox/user.js;
+    environment.etc."import.sh".source = ./firefox/import.sh;
+    security.sudo.wheelNeedsPassword = false;
+    users.users.alice.extraGroups = [ "wheel" ];
+
+    systemd.services.web = {
+      wantedBy = [ "multi-user.target" ];
+      serviceConfig.ExecStart = "${lib.getExe pkgs.python3} -m http.server --bind 127.0.0.1 --directory ${./firefox/pages} 8080";
+    };
+  };
+
+  testScript =
+    builtins.readFile ./desktop.py + builtins.readFile ./camera.py + builtins.readFile ./firefox.py;
+}

@@ -14,6 +14,7 @@ import (
 	"github.com/jmeekerdev/calypso/internal/busfilter"
 	"github.com/jmeekerdev/calypso/internal/layout"
 	"github.com/jmeekerdev/calypso/internal/pipewire"
+	"github.com/jmeekerdev/calypso/internal/sockets"
 	"github.com/jmeekerdev/calypso/internal/wayland"
 )
 
@@ -78,7 +79,7 @@ func relay(targets ...io.Writer) (writers []*os.File, finish func(), err error) 
 }
 
 // accept lets the application connect to whatever the user has. Only the desktop must be able to isolate it.
-func accept(o application.Offer, sockets map[string]*os.File) (accepted []string, end func(), err error) {
+func accept(o application.Offer, listeners map[string]*os.File) (accepted []string, end func(), err error) {
 	var ends []func()
 	end = func() {
 		for _, f := range ends {
@@ -87,10 +88,10 @@ func accept(o application.Offer, sockets map[string]*os.File) (accepted []string
 	}
 	runtimeDir := os.Getenv("XDG_RUNTIME_DIR")
 	use := func(name, address string, accept func(*os.File) (func(), error)) error {
-		if address == "" || sockets[name] == nil {
+		if address == "" || listeners[name] == nil {
 			return nil
 		}
-		f, err := accept(sockets[name])
+		f, err := accept(listeners[name])
 		if err == nil {
 			accepted, ends = append(accepted, name), append(ends, f)
 		}
@@ -125,6 +126,11 @@ func accept(o application.Offer, sockets map[string]*os.File) (accepted []string
 		}
 		return func() { stop(); end() }, nil
 	}))
+	for name, path := range o.UserSockets {
+		err = errors.Join(err, use(name, filepath.Join(runtimeDir, path), func(listener *os.File) (func(), error) {
+			return sockets.Serve(listener, sockets.To(filepath.Join(runtimeDir, path)))
+		}))
+	}
 	if err != nil {
 		// Most programs can do without these.
 		fmt.Fprintf(os.Stderr, "%s: %v\n", o.Application, err)

@@ -49,6 +49,7 @@ in
           "network.server"
           "gpu.graphics"
         ];
+        sockets = [ "hub/declared.sock" ];
       };
       probe-bob = {
         package = probe "probe-bob";
@@ -57,6 +58,20 @@ in
     };
 
     environment.systemPackages = [ browser ];
+
+    # Two sockets of the user that repeat whatever they hear.
+    systemd.user.sockets = lib.genAttrs [ "declared" "other" ] (name: {
+      wantedBy = [ "sockets.target" ];
+      listenStreams = [ "%t/hub/${name}.sock" ];
+      socketConfig.Accept = true;
+    });
+    systemd.user.services = lib.genAttrs [ "declared@" "other@" ] (_: {
+      serviceConfig = {
+        ExecStart = "${pkgs.coreutils}/bin/cat";
+        StandardInput = "socket";
+        StandardOutput = "socket";
+      };
+    });
 
     # Something on the machine that an application could connect to.
     systemd.services.web = {
