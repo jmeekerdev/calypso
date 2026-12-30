@@ -58,6 +58,8 @@ type Application struct {
 	BusNames []string `json:"busNames,omitempty"`
 	// Folders in the home of the user, with everything in them, that it may read and change.
 	Folders []string `json:"folders,omitempty"`
+	// Readable are files and folders in the home of the user, with everything in them, that it may read, but never change.
+	Readable []string `json:"readable,omitempty"`
 	// Sockets of the user that it may use, by their paths in the user's runtime directory. Whoever listens there must expect anything.
 	Sockets []string `json:"sockets,omitempty"`
 	// LocalPorts are those TCP ports of servers on the machine itself that it may reach with NetworkClient. Without them, it reaches none.
@@ -110,11 +112,8 @@ func (a Application) check() error {
 	case !filepath.IsAbs(a.Package) || relative(a.Closure):
 		return fmt.Errorf("the package of %s is not a full path", a.Name)
 	}
-	if err := errors.Join(a.checkPermissions(), a.checkNetwork()); err != nil {
+	if err := errors.Join(a.checkPermissions(), a.checkNetwork(), a.checkFolders()); err != nil {
 		return err
-	}
-	if i := slices.IndexFunc(a.Folders, badPath); i >= 0 {
-		return fmt.Errorf("%s cannot have the folder %q", a.Name, a.Folders[i])
 	}
 	if i := slices.IndexFunc(a.Sockets, badPath); i >= 0 {
 		return fmt.Errorf("%s cannot have the socket %q", a.Name, a.Sockets[i])
@@ -133,6 +132,24 @@ func (a Application) checkPermissions() error {
 	}
 	if a.Allows(WriteGit) && !a.Allows(CurrentFolder) {
 		return fmt.Errorf("%s has the permission %s, but not %s", a.Name, WriteGit, CurrentFolder)
+	}
+	return nil
+}
+
+// checkFolders also makes sure that each place is either one to change or one to read.
+func (a Application) checkFolders() error {
+	if i := slices.IndexFunc(a.Folders, badPath); i >= 0 {
+		return fmt.Errorf("%s cannot have the folder %q", a.Name, a.Folders[i])
+	}
+	for i, path := range a.Readable {
+		if badPath(path) {
+			return fmt.Errorf("%s cannot read %q", a.Name, path)
+		}
+		for _, other := range slices.Concat(a.Folders, a.Readable[:i]) {
+			if within(path, other) || within(other, path) {
+				return fmt.Errorf("%s can read %q, which overlaps with %q", a.Name, path, other)
+			}
+		}
 	}
 	return nil
 }
@@ -176,6 +193,8 @@ func badTool(path string) bool { return !filepath.IsAbs(path) || strings.Contain
 func badPath(path string) bool {
 	return path == "." || !filepath.IsLocal(path) || filepath.Clean(path) != path
 }
+
+func within(path, folder string) bool { return path == folder || strings.HasPrefix(path, folder+"/") }
 
 // Allows reports whether the application may ever have a permission.
 func (a Application) Allows(permission Permission) bool {

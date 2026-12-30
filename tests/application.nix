@@ -64,6 +64,18 @@ let
       bashOptions = [ ];
       text = builtins.readFile ./hosts.sh;
     };
+  # Uses files of the user that it may not change.
+  reader =
+    name:
+    pkgs.writeShellApplication {
+      inherit name;
+      runtimeInputs = [
+        pkgs.coreutils
+        pkgs.git
+      ];
+      bashOptions = [ ];
+      text = builtins.readFile ./readable.sh;
+    };
   typist = pkgs.writeShellScriptBin "typist" "exec ${lib.getExe pkgs.python3} ${./typist.py} \"$@\"";
 
   webServerCommand = "${lib.getExe pkgs.python3} -m http.server --bind 0.0.0.0 --directory /var/empty";
@@ -150,6 +162,15 @@ in
           "listed.example:8080"
           "*.below.example:8080"
           "itself.example:8080"
+        ];
+      };
+      reader.package = reader "reader";
+      reader-permitted = {
+        package = reader "reader-permitted";
+        readable = [
+          ".gitconfig"
+          ".settings/shared"
+          "notes"
         ];
       };
       probe-bob = {

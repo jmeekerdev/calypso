@@ -8,6 +8,7 @@ It works on applications that your distribution has installed. There is no packa
 
 - [docs/design.md](docs/design.md): how it works, and what is decided
 - [docs/firefox.md](docs/firefox.md): Firefox on NixOS
+- [docs/claude-code.md](docs/claude-code.md): Claude Code on NixOS
 - [docs/plan.md](docs/plan.md): what comes next
 - [docs/audit.md](docs/audit.md): known gaps
 

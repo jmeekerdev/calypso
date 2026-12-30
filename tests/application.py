@@ -130,6 +130,22 @@ with subtest("an application reaches only those folders of the user that are dec
 with subtest("a file on the command line is lent"):
     expect(probe("probe /home/alice/given"), argument="yes", user_files="no")
 
+with subtest("only files in the configuration can be read, and never changed"):
+    in_session(
+        "mkdir ~/notes ~/.settings && echo old >~/notes/old && echo shared >~/.settings/shared"
+        " && git config --global user.name alice"
+    )
+    expect(probe("reader"), name="", note="", add="no", beside="no")
+    refused = {"configure": "no", "write": "no", "add": "no", "rights": "no"}
+    expect(probe("reader-permitted"), name="alice", note="old", beside="yes", **refused)
+    # Not even if the user names one on the command line, for which others may change it.
+    named = probe("reader-permitted ~/notes/old")
+    expect(named, argument="old", write_argument="no", **refused)
+    expect(probe("reader ~/notes/old"), argument="old", write_argument="yes")
+    assert machine.succeed("cat /home/alice/notes/old && ls /home/alice/notes") == "changed\nold\n"
+    assert machine.succeed("cat /home/alice/.gitconfig").split() == ["[user]", "name", "=", "alice"]
+    machine.succeed("rm /home/alice/.gitconfig")
+
 with subtest("without the permission, the current folder stays outside"):
     commit = "git -c user.name=alice -c user.email=alice@example.org commit -qm"
     in_session(

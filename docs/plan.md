@@ -73,7 +73,13 @@ Parts, each with its own tests:
 2. **Done:** the current folder, lent for one start only, with the new permission `folder.current`. The home itself, what contains it, and folders with settings or secrets are refused. Decided by the user on 2026-12-30: the folder has its real path inside, and all of `.git` is read-only unless the application has `git.write`, because protecting only hooks and configuration can be bypassed. `design.md` has the reasons and what is still possible. The VM test `application` covers it. It has not had its trial on a real machine yet.
 3. **Done:** tools from the option `tools`, and with the new permission `tools.develop` those of the `nix develop` shell in which the agent is started, with the variables that the shell defines. The VM test `application` covers it with a real `nix develop`. It has not had its trial on a real machine yet.
 4. **Done:** the proxy with its list and its questions, with the new permission `network.hosts` and the option `hosts`. Decided by the user on 2026-12-30: the dialog offers no, until it ends, and always. What is always allowed counts for the application in every folder. Hosts in the local network need the configuration. The VM test `application` covers it with a stand-in for the dialog, and the real one is `Host.qml` in quickAdapt. It has not had its trial on a real machine yet.
-5. Claude Code every day: signing in, its settings, and a trial on a real machine.
+5. Claude Code every day. `docs/claude-code.md` has the configuration.
+   - **Done:** files of the user that an application may only read, with the new option `readable`. The VM test `application` covers it.
+   - **Done:** the real Claude Code 2.1.358, tried by hand in a VM with a stand-in for its server: questions about hosts, the user's instructions, a status line, commands, and commits. The kernel refused none of its system calls. This is not part of the checks, because its license is not free and it changes often.
+   - **Done:** sessions in quickAdapt's bar, through a socket that only takes events. The window is known by `calypso-run`, which passes the connection on.
+   - **Open:** signing in, which needs a real account, and all of step 6 on a real machine.
+
+   Decided by the user on 2026-12-30: files are read-only and named in the configuration, Claude Code has a sign-in of its own, and quickAdapt shows isolated sessions.
 
 Not solved by this: a project has other files that the user runs later without isolation, such as `.envrc`, `flake.nix` or a `Makefile`. Look at what an agent has changed before running it.
 

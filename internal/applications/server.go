@@ -447,6 +447,9 @@ func (s *Server) prepare(connection application.Connection, i *instance, at *pla
 		}
 		files[path] = file
 	}
+	if err := files.protect(i.user, i.application); err != nil {
+		return files, err
+	}
 	i.files = slices.Sorted(maps.Keys(files))
 	if err := linkFolders(at.data, i.user, i.application, i.files); err != nil {
 		s.Log("link the folders of %s: %v", i.name, err)

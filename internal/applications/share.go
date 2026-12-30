@@ -119,6 +119,9 @@ func (s *Server) showTo(i *instance, paths []string, owner *os.File, files []*os
 	if err != nil {
 		return err
 	}
+	if err := ready.protect(i.user, i.application); err != nil {
+		return err
+	}
 	if err := i.program.Show(ready.inside()); err != nil {
 		return err
 	}

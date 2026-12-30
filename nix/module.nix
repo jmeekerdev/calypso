@@ -59,6 +59,15 @@ let
         example = [ "Downloads" ];
         description = "Folders in the home of the user that the application may read and change, with everything in them. They cannot be symbolic links.";
       };
+      readable = mkOption {
+        type = types.listOf (types.strMatching "[^/].*");
+        default = [ ];
+        example = [ ".gitconfig" ];
+        description = ''
+          Files and folders in the home of the user that the application may read, but never change, with everything in them.
+          They cannot be symbolic links, or overlap with folders. If a program replaces such a file, isolated applications see the new one from their next start.
+        '';
+      };
       sockets = mkOption {
         type = types.listOf (types.strMatching "[^/].*");
         default = [ ];
@@ -197,6 +206,7 @@ let
         users
         busNames
         folders
+        readable
         sockets
         localPorts
         hosts
