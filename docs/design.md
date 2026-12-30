@@ -12,6 +12,7 @@
 - **Microphone:** our rules for WirePlumber put the question into metadata of PipeWire with the name `calypso`, which isolated applications cannot see. `calypso-run` watches it for its application, and lets the portal ask. The permission store of the desktop has no part in it.
 - **Sockets of the user:** the configuration can name sockets in `XDG_RUNTIME_DIR` for an application. `calypso-run` passes on what is said there, but no open files. This is how extensions of a browser reach programs outside, instead of a portal that starts helpers without isolation.
 - **Kernel:** Linux 7.4 or newer, without a fallback for older ones.
+- **Deny by default:** an application gets nothing unless it cannot run without it, the configuration allows it, or its user does when asked. Whatever every application gets needs a reason written down here.
 - **Maintenance comes first:** no patched programs and no kernel of our own.
 
 ## The parts

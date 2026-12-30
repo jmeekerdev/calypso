@@ -27,19 +27,26 @@ Left for later:
 
 - If a desktop lists its screens but not its windows, an application that wants both gets no dialog. It should offer what there is.
 
-## 4. Firefox every day (built, being tried)
+## 4. Firefox every day (done)
 
 `docs/firefox.md` has the configuration. The VM test `firefox` covers pages, Firefox's own isolation of them, an extension with a helper, links and files while it runs, the camera, downloads, and moving a profile. It uses the ESR edition, which accepts an unsigned extension.
 
-Still to do:
+Tried by hand on 2026-12-29 with Firefox 162 and quickAdapt: the moved profile, the extension in both directions, links from other programs, downloads to `~/Downloads`, and the questions for microphone, camera and screen.
 
-- Tried by hand on 2026-12-29 with Firefox 162: the microphone and camera ask, and a window and a screen were shared through the picker. Still to confirm: the moved profile, quickAdapt's extension, links from other programs, and daily use.
+Left for later:
+
 - Firefox can save only in the folders that the configuration lends it, because it creates a second file next to each download. Saving anywhere else would need a temporary folder for each file.
 - Chromium needs `--enable-features=WebRtcPipeWireCamera` for the camera, and has not been tried.
 
 ## 5. Hardening
 
-Applications can read all of `/etc` that everyone can, such as `/etc/nixos` and the names of users in `/etc/subuid`. Decide what to hide.
+The rule is to deny by default (see `design.md`): only what is absolutely necessary, configured, or chosen by the user when asked.
+
+First, list everything that an application gets today without a permission, and give each a reason, a permission, or take it away. Known so far:
+
+- All of `/etc` that everyone can read, such as `/etc/nixos` and the names of users in `/etc/subuid`. It should start empty and get only named files.
+- All of `/nix/store`, `/usr`, `/sys` and the programs of the system.
+- Files, links and notifications through the portal, and web links without a question with `network.client`.
 
 The order of `audit.md`, together with tests that attack:
 

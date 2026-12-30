@@ -16,6 +16,7 @@ Run these inside `nix develop`, because Go is not installed on the machine:
 - The user makes the decisions. Ask about those listed as open in `docs/plan.md` instead of settling them silently.
 - Low maintenance decides between designs. No patched programs, kernels or packages of our own.
 - Go standard library only.
+- Deny by default: an application gets only what is absolutely necessary, configured, or chosen by the user when asked.
 - Fail closed: if a step of the isolation fails, the application does not start.
 - Every permission needs a test that shows what happens without it.
 - Tests that need root, a desktop or a changed system run in a NixOS VM test, never on the user's machine. Test scripts are files of their own, which the .nix files import. Stop leftover test machines.
