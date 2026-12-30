@@ -6,6 +6,7 @@ let
     pkgs.writeShellApplication {
       inherit name;
       runtimeInputs = [
+        pkgs.alsa-utils
         pkgs.coreutils
         pkgs.gnugrep
         pkgs.pipewire

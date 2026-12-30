@@ -125,10 +125,16 @@ let
           # Programs start others with /bin/sh.
           config.environment.binsh
         ]
-        ++ lib.optional (has app [
-          "network.client"
-          "network.server"
-        ]) (settings [ "ssl/certs" ])
+        ++
+          lib.optional
+            (has app [
+              "network.client"
+              "network.server"
+            ])
+            (settings [
+              "ssl/certs"
+              "ssl/trust-source"
+            ])
         ++
           lib.optional
             (has app [

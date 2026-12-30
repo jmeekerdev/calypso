@@ -27,6 +27,7 @@ echo "etc=$(cd /etc && echo *)"
 echo "machine=$(uname -n) $(cat /etc/machine-id)"
 echo "zone=$(readlink /etc/localtime)"
 try zone-data test -e /etc/localtime
+try certificates grep -q BEGIN /etc/ssl/certs/ca-certificates.crt
 try fonts test -e /etc/fonts/fonts.conf
 echo "proc=$(cd /proc && for name in [!0-9]*; do if filled "$name"; then printf '%s ' "$name"; fi; done)"
 echo "sys=$(find /sys -mindepth 1 -not -path '/sys/devices/system/cpu/*' -not -type d | tr '\n' ' ')"

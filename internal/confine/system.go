@@ -40,7 +40,20 @@ func showSetting(from, to, name string) error {
 	if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
 		return err
 	}
-	return showProtected(source, target)
+	entries, err := os.ReadDir(source)
+	if err != nil || !strings.HasPrefix(source, settingsDir+"/") {
+		return showProtected(source, target) // A file, or a directory that does not depend on the rest of /etc.
+	}
+	if err := os.MkdirAll(target, 0o755); err != nil {
+		return err
+	}
+	for _, entry := range entries {
+		// On NixOS, these are links to other places in /etc, which stay hidden.
+		if err := showSetting(source, target, entry.Name()); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+	}
+	return nil
 }
 
 // showStore adds only what the program is built from. The rest tells what else the machine has, and how it is set up.

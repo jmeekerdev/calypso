@@ -8,12 +8,12 @@ with subtest("the desktop itself plays, records and hears others"):
     assert int(machine.succeed("stat -c %s /tmp/recorded")) > 0
 
 with subtest("without permissions there is no sound"):
-    expect(probe("silent play"), native="no", pulse="no")
+    expect(probe("silent play"), native="no", pulse="no", alsa="no")
     expect(probe("silent record"), native="no", pulse="no")
 
 with subtest("audio.playback plays"):
     in_session("(timeout 12 parecord --raw --device=speaker.monitor >/tmp/heard) & true")
-    expect(probe("player play"), native="yes", pulse="yes")
+    expect(probe("player play"), native="yes", pulse="yes", alsa="yes")
     assert int(machine.succeed("tr -d '\\0' </tmp/heard | wc -c")) > 0
 
 with subtest("audio.playback does not record"):

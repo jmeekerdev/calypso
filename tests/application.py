@@ -30,7 +30,7 @@ with subtest("an application learns little about the machine"):
     host, number = first["machine"].split()
     assert host == "localhost" and number != machine.succeed("cat /etc/machine-id").strip(), first["machine"]
     expect(first, zone="/etc/zoneinfo/America/Denver", zone_data="yes", fonts="yes", shell="yes", names="yes")
-    expect(first, drivers="no")
+    expect(first, drivers="no", certificates="no")
 
 with subtest("an application learns little about the kernel and the devices"):
     facts = {"cpuinfo", "filesystems", "loadavg", "meminfo", "mounts", "net", "self", "stat", "sys", "thread-self"}
@@ -82,7 +82,7 @@ with subtest("data stays, and belongs to one application"):
     assert permitted["uid"] != first["uid"] and not permitted["data"], permitted
 
 with subtest("permissions add the network and the graphics card"):
-    expect(permitted, connect="yes", listen="yes", graphics="yes", drivers="yes", names="yes")
+    expect(permitted, connect="yes", listen="yes", graphics="yes", drivers="yes", names="yes", certificates="yes")
     assert "/sys/dev/char/226:128" in permitted["sys"] and "/vendor" in permitted["sys"], permitted["sys"]
     assert "card" not in permitted["sys"] and "net" not in permitted["sys"], permitted["sys"]
     assert {"resolv.conf", "ssl"} <= set(permitted["etc"].split()), permitted["etc"]

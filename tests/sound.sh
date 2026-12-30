@@ -23,6 +23,7 @@ case $1 in
 play)
   tone 192000 >"$HOME/tone"
   try native timeout 10 pw-cat --playback "${format[@]}" "$HOME/tone"
+  try alsa timeout 10 aplay --file-type raw --format S16_LE --rate 48000 --channels 1 "$HOME/tone"
   try pulse timeout 10 pacat --playback --raw --format=s16le --rate=48000 --channels=1 "$HOME/tone"
   ;;
 record)

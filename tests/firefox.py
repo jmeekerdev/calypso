@@ -41,6 +41,11 @@ with subtest("so does a file"):
     runs_once()
     machine.fail("grep -r local.html /var/lib/calypso/permissions")
 
+with subtest("the browser trusts those authorities that the machine trusts"):
+    machine.wait_for_open_port(8443)
+    browse("https://127.0.0.1:8443/secure.html", "secure")
+    shown("secure page")
+
 with subtest("the camera asks, and then shows pictures"):
     answer({"allow": True})
     browse("http://127.0.0.1:8080/camera.html", "camera")

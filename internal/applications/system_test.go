@@ -10,7 +10,7 @@ import (
 
 func TestSettingsFollowPermissions(t *testing.T) {
 	for name, permission := range map[string]policy.Permission{
-		"resolv.conf": policy.NetworkClient, "ssl/certs": policy.NetworkClient, "hosts": policy.NetworkServer, "alsa": policy.AudioPlayback,
+		"resolv.conf": policy.NetworkClient, "ssl/certs": policy.NetworkClient, "ssl/trust-source": policy.NetworkClient, "hosts": policy.NetworkServer, "alsa": policy.AudioPlayback,
 	} {
 		if slices.Contains(settings(policy.Application{}), name) {
 			t.Errorf("every application sees %s", name)

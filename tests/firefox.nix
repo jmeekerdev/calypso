@@ -15,6 +15,9 @@ let
       allowed_extensions = [ "reporter@test" ];
     }
   );
+  certificate = pkgs.runCommand "certificate" {
+    nativeBuildInputs = [ pkgs.openssl ];
+  } (builtins.readFile ./firefox/certificate.sh);
   # Only this edition accepts extensions that Mozilla has not signed.
   firefox = pkgs.firefox-esr.override {
     nativeMessagingHosts = [ host ];
@@ -84,6 +87,15 @@ in
     environment.etc."import.sh".source = ./firefox/import.sh;
     security.sudo.wheelNeedsPassword = false;
     users.users.alice.extraGroups = [ "wheel" ];
+
+    security.pki.certificateFiles = [ "${certificate}/authority.pem" ];
+    systemd.services.secure = {
+      wantedBy = [ "multi-user.target" ];
+      serviceConfig = {
+        WorkingDirectory = pages;
+        ExecStart = "${lib.getExe pkgs.python3} ${./firefox/secure.py} ${certificate}";
+      };
+    };
 
     systemd.services.web = {
       wantedBy = [ "multi-user.target" ];
