@@ -9,6 +9,7 @@
 - **UIDs:** applications get 2013265920 to 2014314495. This is above what systemd reserves for containers and NixOS for subordinate IDs, and below what systemd reserves for foreign images.
 - **Portal:** ours is `local.calypso.Portal` on the message bus. The filter leads isolated applications there from the public name, and everything else keeps the portal of the desktop.
 - **Dialogs:** they belong to quickAdapt, whose look they have. Calypso starts whatever program `programs.calypso.dialog` names, and talks to it in lines of JSON.
+- **Microphone:** our rules for WirePlumber put the question into metadata of PipeWire with the name `calypso`, which isolated applications cannot see. `calypso-run` watches it for its application, and lets the portal ask. The permission store of the desktop has no part in it.
 - **Maintenance comes first:** no patched programs and no kernel of our own.
 
 ## The parts
@@ -69,9 +70,10 @@ programs.calypso = {
 - The module writes `/etc/calypso/policy.json`. The daemon reads it at each start of an application, so changes need no restart.
 - An update does not restart the daemon, because that would end all applications. The new one runs after the next boot.
 - The message bus starts `calypso-portal` as a user service with the first call. Without a program for dialogs, every question counts as refused.
+- With PipeWire, the module adds the rules to WirePlumber, and refuses to build without that. They take effect once WirePlumber starts again, such as with the next login.
 - D-Bus services that start something outside `bin` are left out, because they would not be isolated. A menu entry like that stops the build.
 - The build also stops if the package is in `environment.systemPackages` as well, or if the kernel is older than 7.4. A second copy in a user's own packages goes unnoticed.
-- So far, `network.client`, `network.server`, `gpu.graphics` and `gpu.compute` can work there. Files and links need no permission: the user decides each time, except that web links of applications with `network.client` open at once. Sound, X11, microphone, camera and screen need parts of later steps, and `sandbox.inner` has no VM test yet.
+- X11 needs parts of a later step, and `sandbox.inner` has no VM test yet. Files and links need no permission: the user decides each time, except that web links of applications with `network.client` open at once.
 
 ## Permissions
 

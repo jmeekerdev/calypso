@@ -47,18 +47,32 @@ let
     name: app:
     pkgs.runCommand "${name}-isolated" {
       nativeBuildInputs = [ cfg.package ];
-      meta = lib.optionalAttrs (app.package.meta ? mainProgram) { inherit (app.package.meta) mainProgram; };
+      meta = lib.optionalAttrs (app.package.meta ? mainProgram) {
+        inherit (app.package.meta) mainProgram;
+      };
     } "calypso-wrap ${app.package} ${cfg.package}/bin/calypso-run $out"
   ) cfg.applications;
 
-  policy.applications = lib.mapAttrsToList (name: app: {
-    inherit name;
-    package = "${app.package}";
-    inherit (app) permissions users;
-  }) cfg.applications;
+  policy = {
+    applications = lib.mapAttrsToList (name: app: {
+      inherit name;
+      package = "${app.package}";
+      inherit (app) permissions users;
+    }) cfg.applications;
+  }
+  // lib.optionalAttrs sound.enable { soundServer = "${sound.package}/bin/pipewire-pulse"; };
+
+  sound = config.services.pipewire;
+  # Without these, isolated applications could record sound.
+  soundRules = pkgs.runCommand "calypso-wireplumber-rules" { } ''
+    install -D ${../rules/isolated.conf} $out/share/wireplumber/wireplumber.conf.d/isolated.conf
+    install -D ${../rules/isolated-access.lua} $out/share/wireplumber/scripts/client/isolated-access.lua
+  '';
 
   forEveryone = lib.filterAttrs (_: app: app.users == [ ]) cfg.applications;
-  packagesOf = user: lib.attrValues (lib.filterAttrs (name: _: lib.elem user cfg.applications.${name}.users) isolated);
+  packagesOf =
+    user:
+    lib.attrValues (lib.filterAttrs (name: _: lib.elem user cfg.applications.${name}.users) isolated);
   # The user's message bus starts the portal with the first call.
   portalName = "local.calypso.Portal";
   portalActivation = pkgs.writeTextDir "share/dbus-1/services/${portalName}.service" ''
@@ -91,6 +105,10 @@ in
   config = lib.mkIf cfg.enable {
     assertions = [
       {
+        assertion = sound.enable -> sound.wireplumber.enable;
+        message = "Calypso needs WirePlumber next to PipeWire, because its rules keep applications from recording.";
+      }
+      {
         assertion = config.boot.kernelPackages.kernelAtLeast "7.4";
         message = "Calypso needs Linux 7.4 or newer, whose Landlock can forbid namespaces. Set boot.kernelPackages = pkgs.linuxPackages_latest.";
       }
@@ -102,10 +120,13 @@ in
 
     environment.etc."calypso/policy.json".text = builtins.toJSON policy;
     environment.systemPackages = lib.attrValues (lib.intersectAttrs forEveryone isolated);
-    users.users = lib.genAttrs (lib.unique (lib.concatMap (app: app.users) (lib.attrValues cfg.applications))) (
-      user: { packages = packagesOf user; }
-    );
+    users.users =
+      lib.genAttrs (lib.unique (lib.concatMap (app: app.users) (lib.attrValues cfg.applications)))
+        (user: {
+          packages = packagesOf user;
+        });
 
+    services.pipewire.wireplumber.configPackages = [ soundRules ];
     services.dbus.packages = [ portalActivation ];
     systemd.user.services.calypso-portal = {
       description = "Answers isolated applications that ask for files, links and settings";

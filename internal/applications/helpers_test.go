@@ -15,6 +15,7 @@ import (
 
 	"github.com/jmeekerdev/calypso/internal/application"
 	"github.com/jmeekerdev/calypso/internal/mounts"
+	"github.com/jmeekerdev/calypso/internal/policy"
 	"github.com/jmeekerdev/calypso/internal/process"
 )
 
@@ -91,16 +92,30 @@ func TestHelperStopsWithoutAnyConnection(t *testing.T) {
 }
 
 func TestSoundServerHasOnlySound(t *testing.T) {
-	at := places{id: 1048600, data: "/data", runtime: "/runtime", sockets: &sockets{dir: "/run/x"}, accepted: []string{application.Sound}, sound: "/run/x/native"}
+	at := places{id: 1048600, data: "/data", runtime: "/runtime", sockets: &sockets{dir: "/run/x"}, accepted: []string{application.Sound}, sound: "/run/x/native", soundServer: "/store/pipewire-pulse"}
 	own := sampleSpec(at)
 	if !slices.Contains(own.Environment, "PULSE_SERVER=unix:/run/x/native") {
 		t.Errorf("the application does not know where to connect: %q", own.Environment)
 	}
 	s := soundSpec(own, at)
+	if !slices.Equal(s.Command, []string{"/store/pipewire-pulse"}) {
+		t.Errorf("starts %q", s.Command)
+	}
 	if len(s.Shown) != 2 || s.Shown[0].Source != "/run/x/sound" || s.UID != 1048600 || s.Client || s.Graphics || !s.Listens {
 		t.Errorf("rights %+v", s)
 	}
 	if strings.Contains(strings.Join(s.Environment, " "), "LANG") {
+		t.Errorf("environment %q", s.Environment)
+	}
+}
+
+func TestWithoutASoundServerThereIsOnlyPipeWire(t *testing.T) {
+	at := places{sockets: &sockets{dir: "/run/x"}, accepted: []string{application.Sound}, sound: "/run/x/native"}
+	s := sampleSpec(at)
+	if list := helpers(policy.Application{}, s, at); len(list) != 0 || slices.Contains(s.Environment, "PULSE_SERVER=unix:/run/x/native") {
+		t.Errorf("offers what nobody serves: %+v", list)
+	}
+	if !slices.Contains(s.Environment, "PIPEWIRE_REMOTE=/run/pipewire.sock") {
 		t.Errorf("environment %q", s.Environment)
 	}
 }

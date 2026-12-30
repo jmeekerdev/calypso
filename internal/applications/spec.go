@@ -3,7 +3,6 @@ package applications
 import (
 	"fmt"
 	"path/filepath"
-	"slices"
 
 	"github.com/jmeekerdev/calypso/internal/application"
 	"github.com/jmeekerdev/calypso/internal/confine"
@@ -21,6 +20,8 @@ type places struct {
 	accepted []string
 	// sound is where programs for PulseAudio connect.
 	sound string
+	// soundServer is the program that serves them, if there is one.
+	soundServer string
 }
 
 // usePortals tells GTK, Qt and xdg-open to ask the user's desktop for files, links and settings.
@@ -58,7 +59,7 @@ func spec(p policy.Application, r application.Request, at places) confine.Spec {
 		s.Shown = append(s.Shown, confine.Shown{Source: at.sockets.path(name), Target: way.target})
 		s.Environment = append(s.Environment, way.environment...)
 	}
-	if slices.Contains(at.accepted, application.Sound) {
+	if playsPulse(at) {
 		// The path is the same outside, because the sound server recognizes its socket by it.
 		s.Shown = append(s.Shown, confine.Shown{Source: at.sound, Target: at.sound})
 		s.Environment = append(s.Environment, "PULSE_SERVER=unix:"+at.sound)

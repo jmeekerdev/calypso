@@ -6,7 +6,7 @@ Each step ends with something that works and is tested.
 
 GNOME's calculator runs isolated in a NixOS VM test with sway, next to probes that try what they should not reach (`tests/`). `nix build .#checks.x86_64-linux.application` runs it. Left for later steps:
 
-- Test with niri, which is the desktop for daily use.
+- Test with niri, which is the desktop for daily use (see step 3).
 - The answers about permissions, and revoking them, have unit tests only.
 
 ## 2. Portals and files (done)
@@ -17,12 +17,13 @@ GNOME's calculator runs isolated in a NixOS VM test with sway, next to probes th
 - Notifications, and opening files with other applications, have unit tests only.
 - Input methods (Fcitx, IBus) have portals of their own, which applications cannot reach.
 
-## 3. Sound, camera and screen
+## 3. Sound, camera and screen (done)
 
-- Install `rules/` through NixOS's WirePlumber options, and check them against its version.
-- `/usr/bin/pipewire-pulse` in `applications/sound.go` needs a path from the policy.
-- quickAdapt's `shell/dialog/Permission.qml` and `rules/isolated-access.lua` already know the camera.
-- quickAdapt's indicator misses the camera and shared screens. The fix is in `~/devel/compnix/.bridge/quickadapt-indicator.patch`, not yet in that repository.
+The VM tests `sound` and `video` cover playing, recording, the microphone question, a camera and a shared screen, each also without its permission. Devices, camera and dialogs are stand-ins. The screen is one of GNOME's `mutter`, whose interface niri imitates. Left for later:
+
+- niri itself has not been tried. It refuses to draw without a graphics card, which the test machine does not have. Sharing windows has unit tests only.
+- The real dialogs for permissions and sharing (`Permission.qml`, `Share.qml` in quickAdapt) have not been tried with these questions.
+- quickAdapt's indicator now knows the camera and shared screens, but that has not been tried with Calypso.
 
 ## 4. Firefox every day
 
@@ -54,5 +55,4 @@ X11 applications (the path of `xwayland-satellite` is still fixed, and `packages
 
 ## Open questions
 
-1. **Microphone question:** the rules for WirePlumber ask through the permission store, whose name `xdg-permission-store` already has. This needs another way, or a name of our own. Until then, `calypso-portal` does not take that name, and nothing asks for the microphone.
-2. **License:** none has been chosen. One is needed before publishing.
+1. **License:** none has been chosen. One is needed before publishing.

@@ -1,6 +1,7 @@
 package portal
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -9,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/jmeekerdev/calypso/internal/application"
 	"github.com/jmeekerdev/calypso/internal/dbus"
@@ -47,95 +49,89 @@ func (d *desktop) connect(a pipewire.Application) (*os.File, func(), error) {
 	return file, func() { d.cut++ }, err
 }
 
-const soundPID = plainPID // WirePlumber is a program without isolation.
-
-// lookUp asks like WirePlumber does, and returns the word at once and what follows after it.
-func (d *desktop) lookUp(t *testing.T, instance string) (word string, after func()) {
+// ask calls like the program that has started an instance of the application with notes.
+func (d *desktop) ask(t *testing.T, instance string) <-chan bool {
 	t.Helper()
-	answer, err := d.Handle(dbus.Message{
-		Sender: fmt.Sprintf(":1.%d", soundPID), Path: permissionStorePath, Interface: PermissionStore, Member: "Lookup", Signature: "ss", Body: []any{microphoneTable, instance},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := dbus.Pack(dbus.Message{Signature: answer.Signature, Body: answer.Values}); err != nil {
-		t.Fatal(err)
-	}
-	return wordOf(answer.Values[0]), answer.After
+	m := MayRecord()
+	answers := make(chan bool, 1)
+	go func() {
+		answer, err := d.answerMicrophone(m, caller{shared: application.Shared{Application: "notes-package", Program: "notes", Instance: instance}})
+		if err != nil || answer.Signature != "b" {
+			t.Errorf("answered %+v, %v", answer, err)
+			answers <- false
+			return
+		}
+		answers <- answer.Values[0].(bool)
+	}()
+	return answers
 }
-
-func wordOf(value any) string { return value.([]any)[0].(dbus.Entry).Value.([]any)[0].(string) }
 
 func TestMicrophonesAskOnce(t *testing.T) {
 	for reply, want := range map[string]struct {
-		word, next string
-		answer     application.Answer
+		allowed bool
+		answer  application.Answer
 	}{
-		`{"allow":true}`: {soundYes, soundYes, application.Allowed}, `{"allow":false}`: {soundNo, soundNo, application.Revoked}, "": {soundNo, soundNo, application.Unanswered},
+		`{"allow":true}`: {true, application.Allowed}, `{"allow":false}`: {false, application.Revoked}, "": {false, application.Unanswered},
 	} {
 		d := newDesktop(t)
 		d.answers = []string{reply}
-		word, ask := d.lookUp(t, "app-notes-1")
-		again, second := d.lookUp(t, "app-notes-2")
-		if word != soundAsking || again != soundAsking || ask == nil || second != nil {
-			t.Fatalf("got %s and %s", word, again)
+		both := make(chan struct{})
+		open := d.Open
+		d.Open = func(ctx context.Context) (Dialog, error) {
+			<-both
+			return open(ctx)
 		}
-		ask()
-		d.checkQuestion(t, want.word)
-		if next, after := d.lookUp(t, "app-notes-1"); next != want.next || after != nil || d.microphone != want.answer {
-			t.Errorf("%q: afterwards %s, answer %q", reply, next, d.microphone)
+		first, second := d.ask(t, "app-notes-1"), d.ask(t, "app-notes-2")
+		d.awaitInstances(t, 2)
+		close(both)
+		if a, b := <-first, <-second; a != want.allowed || b != want.allowed {
+			t.Errorf("%q: got %v and %v", reply, a, b)
+		}
+		if again := <-d.ask(t, "app-notes-1"); again != want.allowed || d.microphone != want.answer {
+			t.Errorf("%q: afterwards %v, answer %q", reply, again, d.microphone)
+		}
+		if len(d.asked) != 1 || !strings.Contains(d.asked[0], `"kind":"permission","application":"NOTES","icon":"notes","permission":"microphone"`) {
+			t.Errorf("asked %q", d.asked)
 		}
 	}
 }
 
-// checkQuestion expects a single question, whose answer everybody hears who has asked.
-func (d *desktop) checkQuestion(t *testing.T, word string) {
+func (d *desktop) awaitInstances(t *testing.T, count int) {
 	t.Helper()
-	if len(d.asked) != 1 || !strings.Contains(d.asked[0], `"kind":"permission","application":"NOTES","icon":"notes","permission":"microphone"`) {
-		t.Errorf("asked %q", d.asked)
-	}
-	for _, instance := range []string{"app-notes-1", "app-notes-2"} {
-		m := <-d.told
-		if m.Destination != fmt.Sprintf(":1.%d", soundPID) || m.Interface != PermissionStore || m.Body[1] != instance || wordOf(m.Body[4]) != word {
-			t.Errorf("told %+v, want %s", m, word)
+	for range 500 {
+		d.mutex.Lock()
+		q := d.microphones.open["notes-package"]
+		joined := q != nil && len(q.instances) == count
+		d.mutex.Unlock()
+		if joined {
+			return
 		}
+		time.Sleep(10 * time.Millisecond)
 	}
+	t.Fatal("not all have asked")
 }
 
 func TestMicrophonesNeedADeclaration(t *testing.T) {
 	d := newDesktop(t)
-	for _, instance := range []string{"app-other-3", "app-gone-9"} {
-		if word, after := d.lookUp(t, instance); word != soundNo || after != nil {
-			t.Errorf("%s: %s", instance, word)
-		}
+	m := MayRecord()
+	m.Sender = fmt.Sprintf(":1.%d", otherPID)
+	if answer, err := d.Handle(m); err != nil || answer.Values[0] != false {
+		t.Errorf("answered %+v, %v", answer, err)
 	}
-	for _, m := range []dbus.Message{
-		{Sender: fmt.Sprintf(":1.%d", notesPID), Member: "Lookup", Signature: "ss", Body: []any{microphoneTable, "app-notes-1"}},
-		{Sender: fmt.Sprintf(":1.%d", soundPID), Member: "Lookup", Signature: "ss", Body: []any{"devices", "camera"}},
-		{Sender: fmt.Sprintf(":1.%d", soundPID), Member: "Delete", Signature: "ss", Body: []any{microphoneTable, "app-notes-1"}},
-	} {
-		m.Path, m.Interface = permissionStorePath, PermissionStore
-		if answer, err := d.Handle(m); err == nil {
-			t.Errorf("answered %+v with %+v", m, answer)
-		}
+	m.Sender = fmt.Sprintf(":1.%d", plainPID)
+	if answer, err := d.Handle(m); err == nil {
+		t.Errorf("a program without isolation got %+v", answer)
+	}
+	if len(d.asked) != 0 {
+		t.Errorf("asked %q", d.asked)
 	}
 }
 
 func TestMicrophoneQuestionsEndWithTheApplication(t *testing.T) {
 	d := newDesktop(t)
-	gone := false
-	running := d.Running
-	d.Running = func(instance string) (application.Shared, error) {
-		if gone {
-			return application.Shared{}, nil
-		}
-		return running(instance)
-	}
-	_, ask := d.lookUp(t, "app-notes-1")
-	gone = true
-	ask() // Nobody answers the question.
-	if m := <-d.told; wordOf(m.Body[4]) != soundNo || d.microphone != application.Unanswered {
-		t.Errorf("told %+v, answer %q", m, d.microphone)
+	d.Running = func(string) (application.Shared, error) { return application.Shared{}, nil }
+	if <-d.ask(t, "app-notes-1") || d.microphone != application.Unanswered { // Nobody answers the question.
+		t.Errorf("answer %q", d.microphone)
 	}
 }
 

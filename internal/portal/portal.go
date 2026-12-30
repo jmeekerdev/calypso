@@ -12,6 +12,7 @@ import (
 	"github.com/jmeekerdev/calypso/internal/application"
 	"github.com/jmeekerdev/calypso/internal/dbus"
 	"github.com/jmeekerdev/calypso/internal/dialog"
+	"github.com/jmeekerdev/calypso/internal/layout"
 	"github.com/jmeekerdev/calypso/internal/menu"
 	"github.com/jmeekerdev/calypso/internal/pipewire"
 	"github.com/jmeekerdev/calypso/internal/policy"
@@ -195,8 +196,8 @@ func (p *Portal) Handle(m dbus.Message) (dbus.Answer, error) {
 		return p.closeRequest(m)
 	case sessionInterface:
 		return p.closeSession(m)
-	case PermissionStore:
-		return p.answerSound(m, c)
+	case layout.Microphone:
+		return p.answerMicrophone(m, c)
 	}
 	return p.runMethod(call{m, c})
 }

@@ -2,19 +2,22 @@ package applications
 
 import (
 	"path/filepath"
+	"slices"
 
 	"github.com/jmeekerdev/calypso/internal/application"
 	"github.com/jmeekerdev/calypso/internal/confine"
 	"github.com/jmeekerdev/calypso/internal/layout"
 )
 
-// soundServer speaks the protocol of PulseAudio, and has no more rights than the application that it works for.
-const soundServer = "/usr/bin/pipewire-pulse"
+// playsPulse tells whether programs for PulseAudio find a server.
+func playsPulse(at places) bool {
+	return at.soundServer != "" && slices.Contains(at.accepted, application.Sound)
+}
 
-// soundSpec isolates the sound server like the application, but it does not even see its data.
+// soundSpec isolates the server for programs that know only PulseAudio like the application, but it does not even see its data.
 func soundSpec(s confine.Spec, at places) confine.Spec {
 	return confine.Spec{
-		Command: []string{soundServer}, UID: s.UID, GID: s.GID, Listens: true,
+		Command: []string{at.soundServer}, UID: s.UID, GID: s.GID, Listens: true,
 		Environment: []string{
 			"PATH=" + layout.ProgramPath, "HOME=/", "LISTEN_FDS=1", "PULSE_RUNTIME_PATH=" + filepath.Dir(at.sound),
 			"XDG_RUNTIME_DIR=/run", "PIPEWIRE_REMOTE=" + layout.ApplicationSound,

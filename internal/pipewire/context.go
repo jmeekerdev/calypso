@@ -135,13 +135,18 @@ type client struct {
 	round  int32
 }
 
-// find returns the number under which PipeWire offers an interface.
-func (c *client) find(name string) (number int32, err error) {
+// greeting introduces us, and asks for all that PipeWire has.
+func greeting() []byte {
 	request := message(core, coreHello, 0, structure(integer(coreVersion)))
 	request = append(request, message(self, selfUpdate, 0, structure(dictionary("application.name", brand.Name)))...)
-	request = append(request, message(core, coreGetRegistry, 0, structure(integer(registryVersion), integer(registry)))...)
+	return append(request, message(core, coreGetRegistry, 0, structure(integer(registryVersion), integer(registry)))...)
+}
+
+// find returns the number under which PipeWire offers an interface.
+func (c *client) find(name string) (number int32, err error) {
+	request := greeting()
 	number = -1
-	err = c.exchange(request, nil, func(id int32, offered string) {
+	err = c.exchange(request, nil, func(id int32, offered string, _ []string) {
 		if offered == name {
 			number = id
 		}
@@ -162,7 +167,7 @@ func (c *client) create(number int32, a Application, listener, alive *os.File) e
 }
 
 // exchange sends messages and handles what arrives until PipeWire is done with them.
-func (c *client) exchange(request []byte, files []*os.File, global func(id int32, kind string)) error {
+func (c *client) exchange(request []byte, files []*os.File, global func(id int32, kind string, properties []string)) error {
 	c.round++
 	request = append(request, message(core, coreSync, 0, structure(integer(core), integer(c.round)))...)
 	var rights []byte
@@ -188,12 +193,12 @@ func (c *client) exchange(request []byte, files []*os.File, global func(id int32
 	}
 }
 
-func readGlobal(content []byte, global func(id int32, kind string)) error {
+func readGlobal(content []byte, global func(id int32, kind string, properties []string)) error {
 	numbers, texts, err := fields(content)
 	if err != nil || len(numbers) == 0 || len(texts) == 0 {
 		return errDamaged
 	}
-	global(numbers[0], texts[0])
+	global(numbers[0], texts[0], texts[1:])
 	return nil
 }
 

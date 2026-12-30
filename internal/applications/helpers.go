@@ -3,12 +3,10 @@ package applications
 import (
 	"errors"
 	"os"
-	"slices"
 	"sync"
 	"syscall"
 	"unsafe"
 
-	"github.com/jmeekerdev/calypso/internal/application"
 	"github.com/jmeekerdev/calypso/internal/confine"
 	"github.com/jmeekerdev/calypso/internal/policy"
 	"github.com/jmeekerdev/calypso/internal/process"
@@ -28,7 +26,7 @@ func helpers(p policy.Application, s confine.Spec, at places) (list []helper) {
 	if usesX11(p, at) {
 		list = append(list, helper{"x11", x11Name, x11Spec(s, at)})
 	}
-	if slices.Contains(at.accepted, application.Sound) {
+	if playsPulse(at) {
 		list = append(list, helper{"sound", soundName, soundSpec(s, at)})
 	}
 	return list

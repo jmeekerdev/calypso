@@ -22,6 +22,8 @@ const (
 // Policy is what the administrator of the machine has decided.
 type Policy struct {
 	Applications []Application `json:"applications"`
+	// SoundServer is the program that speaks the protocol of PulseAudio for applications. Without it, they have only PipeWire.
+	SoundServer string `json:"soundServer,omitempty"`
 }
 
 // Application is a program with everything that belongs to it.
@@ -54,6 +56,9 @@ func Load(path string) (Policy, error) {
 var safeName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
 
 func (p Policy) check() error {
+	if p.SoundServer != "" && !filepath.IsAbs(p.SoundServer) {
+		return errors.New("the sound server is not a full path")
+	}
 	seen := map[string]bool{}
 	for _, a := range p.Applications {
 		switch {

@@ -106,9 +106,24 @@ func accept(o application.Offer, sockets map[string]*os.File) (accepted []string
 	err = use(application.Bus, bus, func(listener *os.File) (func(), error) { return busfilter.Serve(bus, o.BusNames, listener) })
 	sound := pipewire.Address(runtimeDir)
 	err = errors.Join(err, use(application.Sound, sound, func(listener *os.File) (func(), error) {
-		return pipewire.Accept(sound, pipewire.Application{
+		end, err := pipewire.Accept(sound, pipewire.Application{
 			Name: o.Application, Instance: o.Instance, Plays: o.Plays, Records: o.Records, AsksToRecord: o.AsksToRecord,
 		}, listener)
+		if err != nil || !o.AsksToRecord {
+			return end, err
+		}
+		stop, err := pipewire.Answer(sound, o.Instance, func() bool {
+			allowed, err := mayRecord(bus)
+			if err != nil {
+				fmt.Fprintf(os.Stderr, "%s: ask about the microphone: %v\n", o.Application, err)
+			}
+			return allowed
+		})
+		if err != nil {
+			end()
+			return nil, err
+		}
+		return func() { stop(); end() }, nil
 	}))
 	if err != nil {
 		// Most programs can do without these.

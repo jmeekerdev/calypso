@@ -67,13 +67,19 @@ func split(data []byte) (kind uint32, content, rest []byte, err error) {
 	return kind, data[:size], data[min(len(data), (size+unit-1)/unit*unit):], nil
 }
 
-// fields returns integers and texts of a structure, and leaves out all others.
+// fields returns integers and texts of a structure and of those within it, and leaves out all others.
 func fields(data []byte) (numbers []int32, texts []string, err error) {
 	kind, content, _, err := split(data)
 	if err != nil || kind != typeStruct {
 		return nil, nil, errDamaged
 	}
+	return read(content)
+}
+
+// read takes the values one after the other.
+func read(content []byte) (numbers []int32, texts []string, err error) {
 	for len(content) > 0 {
+		var kind uint32
 		var item []byte
 		if kind, item, content, err = split(content); err != nil {
 			return nil, nil, err
@@ -83,6 +89,12 @@ func fields(data []byte) (numbers []int32, texts []string, err error) {
 			numbers = append(numbers, int32(binary.NativeEndian.Uint32(item)))
 		case kind == typeString && len(item) > 0:
 			texts = append(texts, string(item[:len(item)-1]))
+		case kind == typeStruct:
+			innerNumbers, innerTexts, err := read(item)
+			if err != nil {
+				return nil, nil, err
+			}
+			numbers, texts = append(numbers, innerNumbers...), append(texts, innerTexts...)
 		}
 	}
 	return numbers, texts, nil

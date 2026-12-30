@@ -17,21 +17,7 @@ let
       text = builtins.readFile ./probe.sh;
     };
 
-  # Uses the portal with the library that GTK has.
-  chooser = pkgs.writeShellApplication {
-    name = "chooser";
-    runtimeInputs = [
-      (pkgs.python3.withPackages (python: [ python.pygobject3 ]))
-      pkgs.xdg-utils
-    ];
-    runtimeEnv.GI_TYPELIB_PATH = lib.makeSearchPath "lib/girepository-1.0" [
-      pkgs.glib.out
-      pkgs.gobject-introspection-unwrapped
-    ];
-    text = "exec python3 ${./chooser.py} \"$@\"";
-  };
-
-  dialog = pkgs.writeShellScript "dialog" "exec ${lib.getExe pkgs.python3} ${./dialog.py}";
+  client = import ./client.nix { inherit pkgs lib; };
 
   # Opens links without isolation, and only writes down which.
   browser = pkgs.makeDesktopItem {
@@ -45,47 +31,32 @@ in
   name = "calypso-application";
 
   nodes.machine = {
-    # Landlock's rules about namespaces are not in the default kernel.
-    boot.kernelPackages = pkgs.linuxPackages_latest;
+    imports = [ ./desktop.nix ];
 
-    users.users = lib.genAttrs [ "alice" "bob" ] (_: {
+    users.users.bob = {
       isNormalUser = true;
       password = "test";
-    });
-    services.getty.autologinUser = "alice";
+    };
 
-    programs.calypso = {
-      enable = true;
-      dialog = "${dialog}";
-      applications = {
-        chooser.package = chooser;
-        calculator.package = pkgs.gnome-calculator;
-        probe.package = probe "probe";
-        probe-permitted = {
-          package = probe "probe-permitted";
-          permissions = [
-            "network.client"
-            "network.server"
-            "gpu.graphics"
-          ];
-        };
-        probe-bob = {
-          package = probe "probe-bob";
-          users = [ "bob" ];
-        };
+    programs.calypso.applications = {
+      chooser.package = client "chooser" "chooser" { programs = [ pkgs.xdg-utils ]; };
+      calculator.package = pkgs.gnome-calculator;
+      probe.package = probe "probe";
+      probe-permitted = {
+        package = probe "probe-permitted";
+        permissions = [
+          "network.client"
+          "network.server"
+          "gpu.graphics"
+        ];
+      };
+      probe-bob = {
+        package = probe "probe-bob";
+        users = [ "bob" ];
       };
     };
 
     environment.systemPackages = [ browser ];
-    programs.sway.enable = true;
-    environment.variables = {
-      SWAYSOCK = "/tmp/sway.sock";
-      WLR_RENDERER = "pixman";
-    };
-    environment.etc."sway/config".text = lib.mkForce "include /etc/sway/config.d/*";
-    programs.bash.loginShellInit = ''
-      if [ "$(tty)" = /dev/tty1 ]; then exec sway; fi
-    '';
 
     # Something on the machine that an application could connect to.
     systemd.services.web = {
@@ -99,9 +70,7 @@ in
       "f /home/alice/given 0600 alice users - given"
     ];
 
-    virtualisation.memorySize = 2048;
-    virtualisation.qemu.options = [ "-vga none -device virtio-gpu-pci" ];
   };
 
-  testScript = builtins.readFile ./application.py;
+  testScript = builtins.readFile ./desktop.py + builtins.readFile ./application.py;
 }

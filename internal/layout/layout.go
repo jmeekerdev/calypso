@@ -9,6 +9,9 @@ var Starter = brand.Name + "-run"
 // Portal is what our portal is called on the message bus. The desktop has its own, under the public name.
 var Portal = "local." + brand.Name + ".Portal"
 
+// Microphone is an interface that our portal has for whoever starts applications.
+var Microphone = "local." + brand.Name + ".Microphone"
+
 // PublicPortal is the name that toolkits know. The filter leads isolated applications from there to ours.
 const PublicPortal = "org.freedesktop.portal.Desktop"
 

@@ -42,6 +42,7 @@ func TestWrongPoliciesAreRefused(t *testing.T) {
 	for content, want := range map[string]bool{
 		`{"applications": [{"name": "notes", "package": "/a", "permissions": ["gpu.graphics"], "users": ["ann"]}]}`: true,
 		`{}`: true, ``: false,
+		`{"soundServer": "/bin/pipewire-pulse"}`: true, `{"soundServer": "pipewire-pulse"}`: false,
 		`{"applications": [{"name": "notes", "package": "a"}]}`:                                 false,
 		`{"applications": [{"name": "../notes", "package": "/a"}]}`:                             false,
 		`{"applications": [{"name": "", "package": "/a"}]}`:                                     false,

@@ -4,33 +4,10 @@ import subprocess
 import sys
 from pathlib import Path
 
-from gi.repository import Gio, GLib
+from gi.repository import GLib
+from portal import ask, portal
 
-NAME = "org.freedesktop.portal.Desktop"
-PATH = "/org/freedesktop/portal/desktop"
 LINK = "https://example.org/probe"
-
-
-def portal(interface: str) -> Gio.DBusProxy:
-    name = f"org.freedesktop.portal.{interface}"
-    return Gio.DBusProxy.new_for_bus_sync(Gio.BusType.SESSION, Gio.DBusProxyFlags.NONE, None, NAME, PATH, name, None)
-
-
-def ask(interface: str, method: str, *arguments: GLib.Variant) -> tuple[int, dict]:
-    """Waits for the response, which comes as a signal of its own."""
-    proxy, loop, responses = portal(interface), GLib.MainLoop(), []
-
-    def respond(*signal: object) -> None:
-        responses.append(signal[5].unpack())
-        loop.quit()
-
-    proxy.get_connection().signal_subscribe(
-        NAME, "org.freedesktop.portal.Request", "Response", None, None, Gio.DBusSignalFlags.NONE, respond
-    )
-    proxy.call_sync(method, GLib.Variant.new_tuple(*arguments), Gio.DBusCallFlags.NONE, -1, None)
-    GLib.timeout_add_seconds(20, loop.quit)
-    loop.run()
-    return responses[0] if responses else (-1, {})
 
 
 def choose(method: str, options: dict[str, GLib.Variant]) -> tuple[int, Path | None]:

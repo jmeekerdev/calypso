@@ -12,11 +12,10 @@ local KINDS = {
   ["pipewire.sec.cameras"] = { "Stream/Input/Video", "^Video/Source" },
 }
 
--- The portal asks the user about microphones. It answers at once, and tells later what the user has decided.
-local store = Plugin.find ("portal-permissionstore")
-local TABLE = "microphone"
+-- Questions about microphones, by application. Whoever has started one answers with "yes" or "no". Isolated clients cannot see this.
+local questions = ImplMetadata ("calypso")
 
--- What the portal has said about each running application: "yes", "no" or "asking".
+-- What is known about each running application: "yes", "no" or "asking".
 local answers = {}
 
 -- What each isolated client may do, by its ID. Without rights, it cannot have nodes before it is in here.
@@ -111,6 +110,8 @@ SimpleEventHook {
       return
     end
     isolated [client ["bound-id"]] = allowedKinds (client)
+    -- The manager learns about new clients too late, and programs for PulseAudio fail if they do not see themselves at once.
+    client:update_permissions { [client ["bound-id"]] = Perm.RX }
     event:set_data ("effective-access", "isolated")
     event:set_data ("permission-manager", manager)
   end
@@ -127,25 +128,23 @@ local function refuse (event, node, message)
   event:stop_processing ()
 end
 
--- A question is open until the portal answers it, and what cannot be asked is refused.
+-- A question is open until somebody answers it. Until then, the application records nothing.
 local function answerFor (instance)
-  if not answers [instance] and store then
-    local found = store:call ("lookup", TABLE, instance)
-    answers [instance] = found and found.answer and found.answer [1]
+  if not answers [instance] then
+    answers [instance] = "asking"
+    questions:set (0, instance, "Spa:String", "asking")
   end
-  return answers [instance] or "no"
+  return answers [instance]
 end
 
-if store then
-  store:connect ("changed", function (_, name, instance, _, permissions)
-    if name == TABLE and permissions.answer then
-      answers [instance] = permissions.answer [1]
-      manager:update_permissions ()
-      -- Streams that wait for the answer are connected or refused now.
-      Plugin.find ("standard-event-source"):call ("schedule-rescan", "linking")
-    end
-  end)
-end
+questions:connect ("changed", function (_, _, instance, _, answer)
+  if answers [instance] == "asking" and (answer == "yes" or answer == "no") then
+    answers [instance] = answer
+    manager:update_permissions ()
+    -- Streams that wait for the answer are connected or refused now.
+    Plugin.find ("standard-event-source"):call ("schedule-rescan", "linking")
+  end
+end)
 
 -- Without a session item, nothing is ever connected with a node, and it cannot become the default either.
 SimpleEventHook {
@@ -197,6 +196,12 @@ SimpleEventHook {
     end
   end
 }:register ()
+
+questions:activate (Features.ALL, function (_, e)
+  if e then
+    log:warning ("cannot ask about microphones: " .. tostring (e))
+  end
+end)
 
 manager:activate (Features.ALL, function (_, e)
   if e then

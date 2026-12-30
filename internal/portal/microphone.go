@@ -9,113 +9,111 @@ import (
 	"github.com/jmeekerdev/calypso/internal/application"
 	"github.com/jmeekerdev/calypso/internal/dbus"
 	"github.com/jmeekerdev/calypso/internal/dialog"
+	"github.com/jmeekerdev/calypso/internal/layout"
 	"github.com/jmeekerdev/calypso/internal/policy"
 )
 
-const (
-	// PermissionStore is where WirePlumber looks for permissions. It gets answers only about microphones here.
-	PermissionStore     = "org.freedesktop.impl.portal.PermissionStore"
-	permissionStorePath = dbus.ObjectPath("/org/freedesktop/impl/portal/PermissionStore")
-	microphoneTable     = "microphone"
-	// lookAgain is how often a question checks whether its application still runs.
-	lookAgain = time.Second
-)
+// mayRecord is the only method of our own interface.
+const mayRecord = "MayRecord"
 
-// Words of our rules for WirePlumber.
-const (
-	soundYes    = "yes"
-	soundNo     = "no"
-	soundAsking = "asking"
-)
+// lookAgain is how often a question checks whether its application still runs.
+const lookAgain = time.Second
 
 // microphones are the open questions, by application.
 type microphones struct {
-	open map[string][]listener
+	open map[string]*microphoneQuestion
 	// dismissed are running applications whose question was closed, which must not come again and again.
 	dismissed map[string]bool
 }
 
-// listener is who wants to hear about the answer for an instance.
-type listener struct{ sender, instance string }
+// microphoneQuestion is one for all running instances of an application.
+type microphoneQuestion struct {
+	instances []string
+	// done is closed after allowed is set.
+	done    chan struct{}
+	allowed bool
+}
 
-// answerSound tells WirePlumber whether an application may record. It must be quick, because all sound waits for it.
-func (p *Portal) answerSound(m dbus.Message, c caller) (dbus.Answer, error) {
-	if c.isolated() {
-		return dbus.Answer{}, refused("applications cannot ask this")
+// MayRecord is the call with which the program that has started an application asks whether that may record.
+func MayRecord() dbus.Message {
+	return dbus.Message{Destination: layout.Portal, Path: desktopPath, Interface: layout.Microphone, Member: mayRecord}
+}
+
+// answerMicrophone waits until the user has decided. An application that calls this itself learns only about itself.
+func (p *Portal) answerMicrophone(m dbus.Message, c caller) (dbus.Answer, error) {
+	if m.Member != mayRecord || m.Path != desktopPath || m.Signature != "" {
+		return dbus.Answer{}, dbus.Error{Name: busName + ".Error.UnknownMethod", Text: "there is only " + mayRecord}
 	}
-	if m.Path != permissionStorePath || m.Member != "Lookup" || m.Signature != "ss" || m.Body[0] != microphoneTable {
-		return dbus.Answer{}, dbus.Error{Name: prefix + "Error.NotFound", Text: "only permissions for microphones are here"}
+	if !c.isolated() {
+		return dbus.Answer{}, refused("only isolated applications need to ask")
 	}
-	l := listener{m.Sender, m.Body[1].(string)}
-	shared, err := p.Running(l.instance)
+	decided, err := p.answerFor(c.shared.Application, policy.Microphone)
 	if err != nil {
 		return dbus.Answer{}, err
 	}
-	decided, err := p.answerFor(shared.Application, policy.Microphone)
-	if err != nil {
-		return dbus.Answer{}, err
+	if decided != application.Unanswered {
+		return one("b", decided == application.Allowed)
 	}
-	switch decided {
-	case application.Allowed:
-		return soundAnswer(soundYes), nil
-	case application.Unanswered:
-	default:
-		return soundAnswer(soundNo), nil
-	}
-	first, dismissed := p.listen(shared.Application, l)
-	if dismissed {
-		return soundAnswer(soundNo), nil
-	}
-	answer := soundAnswer(soundAsking)
-	if first {
-		answer.After = func() { p.askToRecord(caller{shared: shared}) }
-	}
-	return answer, nil
+	return one("b", p.askToRecord(c))
 }
 
-func soundAnswer(word string) dbus.Answer {
-	return dbus.Answer{Signature: "a{sas}v", Values: []any{soundWords(word), dbus.StringVariant("")}}
-}
-
-func soundWords(word string) []any { return []any{dbus.Entry{Key: "answer", Value: []any{word}}} }
-
-// listen reports whether this is the first one who wants to know, so that there is only one question.
-func (p *Portal) listen(name string, l listener) (first, dismissed bool) {
-	p.mutex.Lock()
-	defer p.mutex.Unlock()
-	if p.microphones.dismissed[l.instance] {
-		return false, true
+// askToRecord shows a single question, no matter how many instances want to know.
+func (p *Portal) askToRecord(c caller) bool {
+	q, first := p.joinQuestion(c)
+	if q == nil {
+		return false
 	}
-	if p.microphones.open == nil {
-		p.microphones.open, p.microphones.dismissed = map[string][]listener{}, map[string]bool{}
+	if !first {
+		<-q.done
+		return q.allowed
 	}
-	others := p.microphones.open[name]
-	if !slices.Contains(others, l) {
-		p.microphones.open[name] = append(others, l)
-	}
-	return len(others) == 0, false
-}
-
-func (p *Portal) askToRecord(c caller) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	go cancelAfter(ctx, func() bool {
-		return slices.ContainsFunc(p.listeners(c.shared.Application), func(l listener) bool { return p.runs(l.instance) })
-	}, cancel)
+	go cancelAfter(ctx, func() bool { return slices.ContainsFunc(p.askingInstances(q), p.runs) }, cancel)
 	allowed, err := p.askFor(ctx, c, policy.Microphone)
 	if err != nil && !errors.Is(err, dialog.ErrClosed) && ctx.Err() == nil {
 		p.Log("ask about the microphone for %s: %v", c.key(), err)
 	}
-	word := soundNo
-	if allowed {
-		word = soundYes
+	p.endQuestion(c, q, allowed, err != nil)
+	return allowed
+}
+
+// joinQuestion returns nothing if the instance has had its question.
+func (p *Portal) joinQuestion(c caller) (q *microphoneQuestion, first bool) {
+	p.mutex.Lock()
+	defer p.mutex.Unlock()
+	if p.microphones.dismissed[c.shared.Instance] {
+		return nil, false
 	}
-	for _, l := range p.stopListening(c.shared.Application, err != nil) {
-		if err := p.Bus.Tell(l.sender, permissionStorePath, PermissionStore, "Changed", "ssbva{sas}",
-			microphoneTable, l.instance, false, dbus.StringVariant(""), soundWords(word)); err != nil {
-			p.Log("tell about the microphone for %s: %v", l.instance, err)
+	if p.microphones.open == nil {
+		p.microphones.open, p.microphones.dismissed = map[string]*microphoneQuestion{}, map[string]bool{}
+	}
+	q = p.microphones.open[c.key()]
+	if first = q == nil; first {
+		q = &microphoneQuestion{done: make(chan struct{})}
+		p.microphones.open[c.key()] = q
+	}
+	q.instances = append(q.instances, c.shared.Instance)
+	return q, first
+}
+
+func (p *Portal) askingInstances(q *microphoneQuestion) []string {
+	p.mutex.Lock()
+	defer p.mutex.Unlock()
+	return slices.Clone(q.instances)
+}
+
+func (p *Portal) endQuestion(c caller, q *microphoneQuestion, allowed, dismissed bool) {
+	p.mutex.Lock()
+	defer p.mutex.Unlock()
+	delete(p.microphones.open, c.key())
+	if dismissed {
+		for _, instance := range q.instances {
+			p.microphones.dismissed[instance] = true
 		}
 	}
+	q.allowed = allowed
+	close(q.done)
 }
 
 // cancelAfter closes a question once its application does not run anymore.
@@ -138,23 +136,4 @@ func cancelAfter(ctx context.Context, runs func() bool, cancel func()) {
 func (p *Portal) runs(instance string) bool {
 	shared, err := p.Running(instance)
 	return err != nil || shared.Application != ""
-}
-
-func (p *Portal) listeners(name string) []listener {
-	p.mutex.Lock()
-	defer p.mutex.Unlock()
-	return slices.Clone(p.microphones.open[name])
-}
-
-func (p *Portal) stopListening(name string, dismissed bool) []listener {
-	p.mutex.Lock()
-	defer p.mutex.Unlock()
-	list := p.microphones.open[name]
-	delete(p.microphones.open, name)
-	for _, l := range list {
-		if dismissed {
-			p.microphones.dismissed[l.instance] = true
-		}
-	}
-	return list
 }
