@@ -1,0 +1,147 @@
+// Package confine starts a program so that it reaches only what its policy allows.
+//
+// The daemon starts a copy of itself in new namespaces. The copy builds the program's own view of the filesystem,
+// gives up all rights that the program does not have, and then becomes the program.
+package confine
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"runtime"
+	"syscall"
+
+	"github.com/jmeekerdev/calypso/internal/network"
+)
+
+// Files that the copy inherits, after standard input, output and error.
+const (
+	specFile   = 3
+	resultFile = 4
+	socketFile = 5 // Only if the program listens. The files that are lent to it follow.
+	// firstSocket is where programs expect a socket that somebody else has opened for them.
+	firstSocket = 3
+)
+
+// Spec is what a program is and may do.
+type Spec struct {
+	Command     []string `json:"command"`
+	Environment []string `json:"environment"`
+	UID         uint32   `json:"uid"`
+	GID         uint32   `json:"gid"`
+	// Client and Server allow connecting and listening. Without both, the program has a network of its own.
+	Client bool `json:"client"`
+	Server bool `json:"server"`
+	// Listens tells that the program gets a socket from the daemon.
+	Listens bool `json:"listens"`
+	Application
+}
+
+// Application is what only programs that people start need.
+type Application struct {
+	// Graphics allows drawing with the graphics card.
+	Graphics bool `json:"graphics"`
+	// IsolatesParts allows the program to put parts of itself into namespaces with even fewer rights.
+	IsolatesParts bool `json:"isolatesParts"`
+	// Layers are directories that are put over /usr, the first one on top.
+	Layers []string `json:"layers"`
+	// Shown are files and directories that the program finds at other places than they are.
+	Shown []Shown `json:"shown"`
+	// Files have another content for this program than for others.
+	Files map[string]string `json:"files"`
+	// Lent are files of others, each of which comes as an open copy of its mount.
+	Lent []Lent `json:"lent"`
+	// Home is where the program starts.
+	Home string `json:"home"`
+}
+
+// Shown can be written if its permissions allow it.
+type Shown struct {
+	Source    string `json:"source"`
+	Target    string `json:"target"`
+	Directory bool   `json:"directory"`
+}
+
+// Lent is where the program finds a file or directory of somebody else.
+type Lent struct {
+	Path      string `json:"path"`
+	Directory bool   `json:"directory"`
+}
+
+// Namespaces returns what the copy must not share with the daemon.
+func (s Spec) Namespaces() uintptr {
+	flags := uintptr(syscall.CLONE_NEWNS | syscall.CLONE_NEWIPC)
+	if !s.networked() {
+		flags |= syscall.CLONE_NEWNET
+	}
+	return flags
+}
+
+func (s Spec) networked() bool { return s.Client || s.Server }
+
+// Send tells the copy what to become. It returns once the program runs or could not be started.
+func (s Spec) Send(spec io.WriteCloser, result io.Reader) error {
+	if err := errors.Join(json.NewEncoder(spec).Encode(s), spec.Close()); err != nil {
+		return err
+	}
+	// The other end closes by itself when the program starts.
+	problem, err := io.ReadAll(result)
+	if err == nil && len(problem) > 0 {
+		err = errors.New(string(problem))
+	}
+	return err
+}
+
+// Main is the program of the copy. It returns only on failure.
+func Main() {
+	// Several of the rights below belong to a thread, and the thread that starts the program passes on its own.
+	runtime.LockOSThread()
+	syscall.CloseOnExec(specFile)
+	syscall.CloseOnExec(resultFile)
+	err := become(os.NewFile(specFile, "spec"))
+	_, _ = fmt.Fprint(os.NewFile(resultFile, "result"), err)
+	os.Exit(1)
+}
+
+// check refuses root, because nothing here is meant to take its rights away.
+func (s Spec) check() error {
+	if s.UID == 0 || s.GID == 0 {
+		return errors.New("isolated programs cannot run as root")
+	}
+	return nil
+}
+
+func become(spec io.ReadCloser) error {
+	var s Spec
+	if err := errors.Join(json.NewDecoder(spec).Decode(&s), spec.Close()); err != nil {
+		return fmt.Errorf("read what to start: %w", err)
+	}
+	if err := s.check(); err != nil {
+		return err
+	}
+	s.keepFiles()
+	if !s.networked() {
+		if err := network.EnableLoopback(); err != nil {
+			return err
+		}
+	}
+	if err := s.enterView(); err != nil {
+		return err
+	}
+	if s.Home != "" {
+		if err := syscall.Chdir(s.Home); err != nil {
+			return err
+		}
+	}
+	if err := s.restrict(); err != nil {
+		return err
+	}
+	if s.Listens {
+		if err := syscall.Dup3(socketFile, firstSocket, 0); err != nil {
+			return fmt.Errorf("pass on the socket: %w", err)
+		}
+	}
+	return fmt.Errorf("start %s: %w", s.Command[0], syscall.Exec(s.Command[0], s.Command, s.Environment))
+}

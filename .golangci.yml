@@ -1,0 +1,11 @@
+version: "2"
+linters:
+  enable:
+    - gocyclo
+    - misspell
+    - revive
+  settings:
+    gocyclo:
+      min-complexity: 12
+    misspell:
+      locale: US

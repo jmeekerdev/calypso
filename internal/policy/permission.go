@@ -1,0 +1,27 @@
+package policy
+
+// Permission is something that an application can do only if the policy declares it.
+type Permission string
+
+// Permissions that applications can request.
+const (
+	NetworkClient Permission = "network.client"
+	NetworkServer Permission = "network.server"
+	AudioPlayback Permission = "audio.playback"
+	Microphone    Permission = "microphone"
+	Camera        Permission = "camera"
+	Location      Permission = "location"
+	ScreenCapture Permission = "screen.capture"
+	// X11 gives the application an X server of its own.
+	X11 Permission = "x11"
+	// InnerSandbox lets browsers isolate web pages with namespaces.
+	InnerSandbox Permission = "sandbox.inner"
+	GPUGraphics  Permission = "gpu.graphics"
+	GPUCompute   Permission = "gpu.compute"
+	NPU          Permission = "npu"
+)
+
+// Asks reports whether a person has to agree before an application uses the permission for the first time.
+func (p Permission) Asks() bool {
+	return p == Microphone || p == Camera || p == Location || p == ScreenCapture
+}

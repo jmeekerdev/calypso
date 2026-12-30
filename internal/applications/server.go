@@ -1,0 +1,389 @@
+package applications
+
+import (
+	"errors"
+	"fmt"
+	"maps"
+	"net"
+	"os"
+	"path/filepath"
+	"runtime/debug"
+	"slices"
+	"sync"
+	"syscall"
+	"time"
+
+	"github.com/jmeekerdev/calypso/internal/application"
+	"github.com/jmeekerdev/calypso/internal/layout"
+	"github.com/jmeekerdev/calypso/internal/mounts"
+	"github.com/jmeekerdev/calypso/internal/peer"
+	"github.com/jmeekerdev/calypso/internal/policy"
+	"github.com/jmeekerdev/calypso/internal/process"
+)
+
+const (
+	// answerTime is how long the other side may take until the application starts.
+	answerTime = 10 * time.Second
+	// farewell is how long an application may go on after whoever has started it is gone.
+	farewell = 2 * time.Second
+	// mostPerUser keeps a user from filling the daemon's tables.
+	mostPerUser = 200
+)
+
+// Program is a started application.
+type Program interface {
+	End() (result syscall.WaitStatus, problem error)
+	Signal(number syscall.Signal)
+	Kill()
+	// Show makes files visible at paths inside.
+	Show(files map[string]mounts.Lent) error
+}
+
+// Server starts applications for whoever asks, as long as they are logged in.
+type Server struct {
+	// System returns the present policy.
+	System func() policy.Policy
+	// UserOf returns the user in whose session a process runs.
+	UserOf func(pid int) (string, error)
+	Launch func(process.Application) (Program, error)
+	// Owners returns a user namespace that gives the files of one account to another.
+	Owners func(uid, gid, other uint32) (*os.File, error)
+	Log    func(format string, args ...any)
+
+	data    data
+	runtime runtime
+	answers answers
+	mutex   sync.Mutex // Protects the fields below.
+	stopped bool
+	last    int
+	count   map[string]int
+	running sync.WaitGroup
+	// instances are what runs, by the process that has asked for it.
+	instances map[int]*instance
+}
+
+// Listen creates the socket, which everyone can reach. Who asks is checked for each connection.
+func (s *Server) Listen() (*net.UnixListener, error) {
+	s.data.dir, s.runtime.dir, s.answers.dir = layout.ApplicationData, layout.ApplicationRuntime, layout.PermissionStore
+	s.runtime.users, s.count, s.instances = map[uint32]int{}, map[string]int{}, map[int]*instance{}
+	if err := os.MkdirAll(s.runtime.dir, 0o700); err != nil {
+		return nil, err
+	}
+	listener, err := net.ListenUnix("unixpacket", &net.UnixAddr{Name: layout.Socket, Net: "unixpacket"})
+	if err != nil {
+		return nil, err
+	}
+	return listener, os.Chmod(layout.Socket, 0o666)
+}
+
+// Serve answers until the listener is closed.
+func (s *Server) Serve(listener *net.UnixListener) error {
+	for {
+		socket, err := listener.AcceptUnix()
+		if err != nil {
+			return err
+		}
+		go func() {
+			defer func() { _ = socket.Close() }()
+			if err := contained(func() error { return s.serve(socket) }); err != nil {
+				s.Log("application: %v", err)
+			}
+		}()
+	}
+}
+
+// contained turns a crash into an error. A mistake in answering one user must not take down the daemon, and with it the machine.
+func contained(work func() error) (err error) {
+	defer func() {
+		if problem := recover(); problem != nil {
+			err = fmt.Errorf("crash: %v\n%s", problem, debug.Stack())
+		}
+	}()
+	return work()
+}
+
+// Stop returns once all applications have ended. Without their sessions, they do so by themselves.
+func (s *Server) Stop() {
+	s.mutex.Lock()
+	s.stopped = true
+	s.mutex.Unlock()
+	s.running.Wait()
+}
+
+// serve answers a question about applications, or starts one and stays until it has ended.
+func (s *Server) serve(socket *net.UnixConn) error {
+	connection := application.NewConnection(socket)
+	if err := socket.SetReadDeadline(time.Now().Add(answerTime)); err != nil {
+		return err
+	}
+	client, err := peer.Of(socket)
+	if err != nil {
+		return err
+	}
+	// The pidfd keeps the ID of the process valid until the end.
+	defer func() { _ = client.Process.Close() }()
+	var request application.Request
+	files, err := connection.Receive(&request)
+	defer func() { application.CloseAll(files) }()
+	if err != nil {
+		return err
+	}
+	user, err := s.identify(client)
+	switch {
+	case request.Manage != nil:
+		return connection.Send(s.manage(user, err, *request.Manage))
+	case request.Share != nil && err != nil:
+		return connection.Send(application.Shared{Error: err.Error()})
+	case request.Share != nil:
+		return connection.Send(s.share(user, *request.Share, client.Process, files))
+	case err == nil && len(files) != 2+len(request.Files):
+		err = errors.New("there must be files for output, errors and each file among the arguments")
+	}
+	if err != nil {
+		return connection.Send(application.Started{Error: err.Error()})
+	}
+	a, err := s.choose(user, request)
+	if err != nil {
+		return connection.Send(application.Started{Error: err.Error()})
+	}
+	defer s.leave(user.Name)
+	a.starter, a.output, a.errors, a.named = client, files[0], files[1], files[2:]
+	return s.run(socket, a)
+}
+
+// choose finds out what to start with which permissions. If it succeeds, leave must follow.
+func (s *Server) choose(user policy.User, r application.Request) (start, error) {
+	p, err := find(s.System(), "", user.Name, r.Program)
+	if err != nil {
+		return start{}, err
+	}
+	given, err := s.answers.of(user.UID)
+	if err != nil {
+		return start{}, err
+	}
+	asksToRecord := given.asks(p, policy.Microphone)
+	p.Permissions = given.granted(p)
+	if r.Arguments, err = translate(r); err != nil {
+		return start{}, err
+	}
+	name, err := s.enter(user.Name, p.Name)
+	return start{name: name, user: user, application: p, request: r, remembered: given[p.Name].Files, asksToRecord: asksToRecord}, err
+}
+
+// identify accepts only people in their own sessions, and so neither services nor other applications.
+func (s *Server) identify(client peer.Peer) (policy.User, error) {
+	name, err := s.UserOf(client.PID)
+	if err != nil {
+		return policy.User{}, err
+	}
+	for _, u := range s.System().Users {
+		if u.Name == name && u.UID == client.UID && u.CanLogIn() {
+			return u, nil
+		}
+	}
+	return policy.User{}, fmt.Errorf("only %s can start applications in this session", name)
+}
+
+func (s *Server) enter(user, application string) (name string, err error) {
+	s.mutex.Lock()
+	defer s.mutex.Unlock()
+	if s.stopped {
+		return "", errors.New("the system is shutting down")
+	}
+	if s.count[user] >= mostPerUser {
+		return "", errors.New("too many applications are running")
+	}
+	s.count[user]++
+	s.last++
+	s.running.Add(1)
+	return fmt.Sprintf("app-%s-%d", application, s.last), nil
+}
+
+func (s *Server) leave(user string) {
+	s.mutex.Lock()
+	defer s.mutex.Unlock()
+	if s.count[user]--; s.count[user] == 0 {
+		delete(s.count, user)
+	}
+	s.running.Done()
+}
+
+// start is an application that is about to run.
+type start struct {
+	name           string
+	user           policy.User
+	application    policy.Application  // With only those permissions that it has now.
+	request        application.Request // With arguments that are right inside.
+	remembered     []string
+	asksToRecord   bool
+	starter        peer.Peer
+	output, errors *os.File
+	named          []*os.File // For each file in the request.
+}
+
+func (s *Server) run(socket *net.UnixConn, a start) error {
+	connection := application.NewConnection(socket)
+	i, release, err := s.launch(connection, a)
+	if err != nil {
+		_ = connection.Send(application.Started{Error: err.Error()}) // The other side may have given up itself.
+		return fmt.Errorf("start %s for %s: %w", a.name, a.user.Name, err)
+	}
+	// Whoever has started the application waits for the end of its output, which must not depend on the daemon.
+	_, _ = a.output.Close(), a.errors.Close()
+	if err := errors.Join(socket.SetReadDeadline(time.Time{}), connection.Send(application.Started{})); err != nil {
+		i.program.Kill()
+	}
+	program := i.program
+	ended := make(chan struct{})
+	go func() {
+		passSignals(connection, program)
+		select {
+		case <-ended:
+		case <-time.After(farewell):
+			program.Kill()
+		}
+	}()
+	result, problem := program.End()
+	close(ended)
+	if err := release(); err != nil {
+		s.Log("%s of %s: %v", a.name, a.user.Name, err)
+	}
+	// The other side may be gone.
+	_ = connection.Send(outcome(result, problem))
+	return nil
+}
+
+// launch returns a function that gives back what the application has used.
+func (s *Server) launch(connection application.Connection, a start) (*instance, func() error, error) {
+	group, err := groupOf(s.System(), a.user)
+	if err != nil {
+		return nil, nil, err
+	}
+	data, id, err := s.data.open(a.user.UID, a.application.Name)
+	if err != nil {
+		return nil, nil, err
+	}
+	memory, release, err := s.runtime.open(id)
+	if err != nil {
+		return nil, nil, err
+	}
+	i := &instance{start: a, borrower: borrower{a.user.UID, group, id, a.starter.Process}, ready: make(chan struct{})}
+	// It can ask for files as soon as it runs.
+	forget := s.register(a.starter.PID, i)
+	defer close(i.ready)
+	at := places{id: id, data: data, runtime: memory, layers: layers(a.application.Name)}
+	end, err := s.launchAt(connection, i, at)
+	if err != nil {
+		forget()
+		return nil, nil, errors.Join(err, release())
+	}
+	return i, func() error {
+		forget()
+		return errors.Join(end(), release())
+	}, nil
+}
+
+// launchAt also offers the helpers that the application may need.
+func (s *Server) launchAt(connection application.Connection, i *instance, at places) (release func() error, err error) {
+	a := i.start
+	sockets, err := newSockets(filepath.Join(s.runtime.dir, a.name), at.id)
+	if err != nil {
+		return nil, err
+	}
+	at.sockets, at.sound = sockets, sockets.path(soundName)
+	started := process.Application{Name: a.name, User: a.user.Name, Output: a.output, Errors: a.errors}
+	files, err := s.prepare(connection, i, &at)
+	defer files.close()
+	if err != nil {
+		return nil, errors.Join(err, sockets.remove())
+	}
+	started.Spec = spec(a.application, a.request, at)
+	files.addTo(&started)
+	stopHelpers, err := s.serveHelpers(a, helpers(a.application, started.Spec, at), at)
+	if err != nil {
+		return nil, errors.Join(err, sockets.remove())
+	}
+	release = func() error {
+		stopHelpers()
+		return sockets.remove()
+	}
+	if i.program, err = s.Launch(started); err != nil {
+		return nil, errors.Join(err, release())
+	}
+	return release, nil
+}
+
+// prepare finds out what the user has of what the application may use, and collects the files for it.
+func (s *Server) prepare(connection application.Connection, i *instance, at *places) (lent, error) {
+	files, err := s.lend(i.borrower, paths(i.request.Files), i.named)
+	if err != nil {
+		return files, err
+	}
+	decision, remembered, err := offer(connection, i.start, at.sockets)
+	defer application.CloseAll(remembered)
+	if err != nil {
+		return files, err
+	}
+	at.accepted = decision.Sockets
+	// What cannot be lent anymore is as good as gone, which must not keep the application from starting.
+	again, _ := s.lend(i.borrower, decision.Files, remembered)
+	for path, file := range again {
+		if _, named := files[path]; named {
+			_ = file.Mount.Close()
+			continue
+		}
+		files[path] = file
+	}
+	i.files = slices.Sorted(maps.Keys(files))
+	return files, nil
+}
+
+// offer creates what the application may use, and returns what the user has of it.
+func offer(connection application.Connection, a start, s *sockets) (application.Decision, []*os.File, error) {
+	names := []string{application.Display, application.Bus}
+	plays, records := a.application.Allows(policy.AudioPlayback), a.application.Allows(policy.Microphone)
+	if plays || records || a.asksToRecord {
+		names = append(names, application.Sound)
+	}
+	for _, name := range names {
+		if err := s.listen(name); err != nil {
+			return application.Decision{}, nil, err
+		}
+	}
+	busNames, err := busNames("", a.application.Name)
+	if err != nil {
+		return application.Decision{}, nil, err
+	}
+	return s.offer(connection, application.Offer{
+		Application: a.application.Name, Instance: a.name, BusNames: busNames, Remembered: a.remembered,
+		Plays: plays, Records: records, AsksToRecord: a.asksToRecord,
+	})
+}
+
+// passSignals returns when whoever has started the application is gone, and then asks it to end.
+func passSignals(connection application.Connection, program Program) {
+	for {
+		var signal application.Signal
+		if _, err := connection.Expect(&signal, 0); err != nil {
+			program.Signal(syscall.SIGTERM)
+			return
+		}
+		if slices.Contains(application.Signals, signal.Number) {
+			program.Signal(signal.Number)
+		}
+	}
+}
+
+// signaled is what shells add to the number of a signal that has ended a program.
+const signaled = 128
+
+func outcome(result syscall.WaitStatus, problem error) application.Ended {
+	ended := application.Ended{Status: result.ExitStatus()}
+	if result.Signaled() {
+		ended.Status = signaled + int(result.Signal())
+	}
+	if problem != nil {
+		ended.Problem = problem.Error()
+	}
+	return ended
+}
