@@ -54,6 +54,17 @@ with subtest("the camera asks, and then shows pictures"):
     question = json.loads(machine.succeed("cat /tmp/question"))
     assert question["application"] == "Firefox ESR" and question["permission"] == "camera", question
 
+with subtest("a page shows a notification under the name of the browser"):
+    in_session("systemd-run --user --collect mako")
+    machine.wait_until_succeeds("pgrep mako", timeout=10)
+    browse("http://127.0.0.1:8080/notification.html", "notification")
+    shown("notification shown")
+    listed = in_session("makoctl list")
+    assert "Hello from a page" in listed and "Firefox ESR" in listed, listed
+    in_session("makoctl invoke")
+    shown("notification clicked")
+    in_session("makoctl dismiss --all")
+
 with subtest("video calls find the addresses of the machine"):
     browse("http://127.0.0.1:8080/call.html", "call")
     title = shown("call ")["name"]

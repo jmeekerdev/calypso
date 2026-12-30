@@ -52,11 +52,13 @@ Also done: a firewall rule keeps applications with `network.client` away from se
 
 The system calls, sockets and firewall rule have passed their trial on a real machine with Firefox: camera, microphone, screen sharing, video, a download and changing networks.
 
-Also done: applications no longer see the connections of others in `/proc/net`, and network cards with their hardware addresses only with the new permission `network.interfaces`. The user chose both. They have not had their trial on a real machine yet.
+Also done: applications no longer see the connections of others in `/proc/net`, and network cards with their hardware addresses only with the new permission `network.interfaces`. The user chose both. They have passed their trial on a real machine with a video call in Firefox, also while changing networks.
 
 Also done: fuzzing the message bus filter, the protocols, the portal and the requests to the daemon. What it and the review for it found is listed in `design.md` under "Hostile input", and is fixed. It has not had its trial on a real machine yet.
 
-With that, nothing of step 5 is left but the two trials.
+The trial found that no notification of Firefox arrived. `libnotify` went to the service of the desktop, which is hidden, and now `NOTIFY_FORCE_PORTAL` leads it to our portal, for all applications. The VM test `firefox` covers it.
+
+With that, nothing of step 5 is left but to try a notification with that change on a real machine. The file dialog works there.
 
 ## 6. Agents in a terminal (done)
 

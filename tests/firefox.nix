@@ -28,6 +28,7 @@ let
         installation_mode = "force_installed";
         install_url = "file://${extension}";
       };
+      Permissions.Notifications.Allow = [ "http://127.0.0.1:8080" ];
       # Without this, it looks for cameras in /dev, where there are none.
       Preferences."browser.download.useDownloadDir".Value = false;
       Preferences."media.webrtc.camera.allow-pipewire".Value = true;
@@ -68,6 +69,8 @@ in
         8443
       ];
     };
+
+    environment.systemPackages = [ pkgs.mako ];
 
     systemd.user.sockets.hub = {
       wantedBy = [ "sockets.target" ];

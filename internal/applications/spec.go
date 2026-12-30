@@ -32,8 +32,8 @@ type places struct {
 	shell devshell.Shell
 }
 
-// usePortals tells GTK, Qt and xdg-open to ask the user's desktop for files, links and settings.
-var usePortals = []string{"GTK_USE_PORTAL=1", "GDK_DEBUG=portals", "QT_QPA_PLATFORMTHEME=xdgdesktopportal", "NIXOS_XDG_OPEN_USE_PORTAL=1"}
+// usePortals tells GTK, Qt, xdg-open and libnotify to ask the user's desktop for files, links, settings and notifications.
+var usePortals = []string{"GTK_USE_PORTAL=1", "GDK_DEBUG=portals", "QT_QPA_PLATFORMTHEME=xdgdesktopportal", "NIXOS_XDG_OPEN_USE_PORTAL=1", "NOTIFY_FORCE_PORTAL=1"}
 
 // useProxy is what most programs in a terminal know. They reach their own servers without it.
 var useProxy = []string{

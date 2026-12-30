@@ -1,0 +1,8 @@
+<!doctype html>
+<title>notification asked</title>
+<script>
+  const notification = new Notification("Hello from a page", { body: "with <b>text</b>" });
+  notification.onshow = () => (document.title = "notification shown");
+  notification.onerror = () => (document.title = "notification refused");
+  notification.onclick = () => (document.title = "notification clicked");
+</script>
