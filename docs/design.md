@@ -57,6 +57,7 @@
 - Files that the user picks in the dialog or names on the command line, at `/run/open`. Files on the command line are also lent to copies that already run, because many programs only pass them on. The user's own process opens each one, so nothing can be lent that the user cannot reach.
 - Those sockets of the user that the configuration names, at `/run/sockets`. Its runtime directory only has links to them, because the application could prepare that directory to lead root elsewhere.
 - Names on the message bus: those of its menu entries and services, and those in `busNames`.
+- Those folders in the user's home that the configuration names, which it can read and change. They are lent like picked files. Files that it saves there are not lent once more, because it could not replace them then.
 - One portal, ours. That of the desktop would take it for a program without isolation, and open files and links for it unasked.
 - Wayland through the security context protocol, so it cannot read the screen or the keyboard of others. A desktop without that protocol gets no isolated applications.
 

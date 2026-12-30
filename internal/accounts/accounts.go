@@ -15,6 +15,7 @@ import (
 type User struct {
 	Name     string
 	UID, GID uint32
+	Home     string
 	Shell    string
 }
 
@@ -45,7 +46,7 @@ func parse(line string) (User, error) {
 	}
 	uid, uidError := strconv.ParseUint(fields[2], 10, 32)
 	gid, gidError := strconv.ParseUint(fields[3], 10, 32)
-	return User{Name: fields[0], UID: uint32(uid), GID: uint32(gid), Shell: fields[6]}, errors.Join(uidError, gidError)
+	return User{Name: fields[0], UID: uint32(uid), GID: uint32(gid), Home: fields[5], Shell: fields[6]}, errors.Join(uidError, gidError)
 }
 
 // SessionUser returns the ID of the user in whose session a process runs.

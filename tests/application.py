@@ -65,6 +65,11 @@ with subtest("an application reaches only those sockets of the user that are dec
     expect(first, socket="no", other_socket="no")
     expect(permitted, socket="yes", other_socket="no")
 
+with subtest("an application reaches only those folders of the user that are declared"):
+    expect(first, folder="no")
+    expect(permitted, folder="yes", user_files="no")
+    assert machine.succeed("stat -c %U /home/alice/shared/new && ls /home/alice/shared") == "alice\nnew\nold\n"
+
 with subtest("a file on the command line is lent"):
     expect(probe("probe /home/alice/given"), argument="yes", user_files="no")
 

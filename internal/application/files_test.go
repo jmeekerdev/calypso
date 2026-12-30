@@ -67,6 +67,12 @@ func TestPathsInsideLeadBack(t *testing.T) {
 			t.Errorf("%s leads to %q", tc.inside, got)
 		}
 	}
+	if got, found := Within("/home/ann/project/src/x", files); got != Inside(files[1])+"/src/x" || !found {
+		t.Errorf("something in a directory is at %q", got)
+	}
+	if got, found := Within("/home/ann/projects", files); found {
+		t.Errorf("something else is at %q", got)
+	}
 	if filepath.Base(Inside(files[0])) != "a b.txt" || filepath.Dir(Inside("/a/x")) == filepath.Dir(Inside("/b/x")) {
 		t.Error("the places inside are wrong")
 	}

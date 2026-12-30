@@ -178,7 +178,7 @@ func (s *Server) choose(user accounts.User, r application.Request) (start, error
 		return start{}, err
 	}
 	name, err := s.enter(user.Name, p.Name)
-	return start{name: name, user: user, application: p, request: r, remembered: given[p.Name].Files, asksToRecord: asksToRecord, soundServer: m.SoundServer}, err
+	return start{name: name, user: user, application: p, request: r, remembered: withFolders(given[p.Name].Files, user, p), asksToRecord: asksToRecord, soundServer: m.SoundServer}, err
 }
 
 // identify accepts only people in their own sessions, and so neither services nor other applications.
@@ -354,6 +354,9 @@ func (s *Server) prepare(connection application.Connection, i *instance, at *pla
 		files[path] = file
 	}
 	i.files = slices.Sorted(maps.Keys(files))
+	if err := linkFolders(at.data, i.user, i.application, i.files); err != nil {
+		s.Log("link the folders of %s: %v", i.name, err)
+	}
 	return files, nil
 }
 

@@ -16,6 +16,7 @@ programs.calypso.applications.firefox = {
     "screen.capture"
   ];
   busNames = [ "org.mozilla.firefox" ];
+  folders = [ "Downloads" ];
 };
 ```
 
@@ -51,6 +52,8 @@ sudo mv -T "$config/mozilla.new" "$config/mozilla"
 
 In fish, the first line is `set config /var/lib/calypso/data/(id -u)/firefox/.config`. Older installations have their profile in `~/.mozilla` instead. The original stays where it is, and so does the empty one, as `mozilla.old`.
 
-## What is different
+## Downloads
 
-Downloads land in the application's own home, where other programs do not find them. That Firefox asks for a place each time, which would go through the file dialog of the portal, has not been tried.
+With `folders = [ "Downloads" ]`, Firefox can read, change and delete everything in `~/Downloads`, and nothing else of yours. It finds the folder as its own `Downloads`, unless it already has files in one, which then stay where they are. The folder has to exist, and cannot be a symbolic link.
+
+This also works if Firefox asks for a place each time, but only within that folder. Elsewhere it reports "Invalid Save Permissions" and leaves an empty file, because it needs to create a second file next to each download. Without `folders`, downloads stay in the application's own home.

@@ -46,6 +46,12 @@ let
         example = [ "org.mozilla.firefox" ];
         description = "Names on the message bus that the application may have with all names below them, in addition to those of its menu entries and services.";
       };
+      folders = mkOption {
+        type = types.listOf (types.strMatching "[^/].*");
+        default = [ ];
+        example = [ "Downloads" ];
+        description = "Folders in the home of the user that the application may read and change, with everything in them. They cannot be symbolic links.";
+      };
       sockets = mkOption {
         type = types.listOf (types.strMatching "[^/].*");
         default = [ ];
@@ -76,6 +82,7 @@ let
         permissions
         users
         busNames
+        folders
         sockets
         ;
     }) cfg.applications;

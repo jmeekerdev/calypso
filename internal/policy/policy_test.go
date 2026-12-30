@@ -54,6 +54,9 @@ func TestWrongPoliciesAreRefused(t *testing.T) {
 		`{"applications": [{"name": "notes", "package": "/a", "sockets": ["hub//x.sock"]}]}`:    false,
 		`{"applications": [{"name": "notes", "package": "/a", "sockets": ["."]}]}`:              false,
 		`{"applications": [{"name": "notes", "package": "/a", "sockets": [""]}]}`:               false,
+		`{"applications": [{"name": "notes", "package": "/a", "folders": ["Downloads"]}]}`:      true,
+		`{"applications": [{"name": "notes", "package": "/a", "folders": ["."]}]}`:              false,
+		`{"applications": [{"name": "notes", "package": "/a", "folders": ["../bob"]}]}`:         false,
 		`{"applications": [{"name": "notes", "package": "/a", "user": ["ann"]}]}`:               false,
 	} {
 		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {

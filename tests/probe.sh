@@ -38,5 +38,6 @@ try documents starts org.freedesktop.portal.Documents
 try real-name starts local.calypso.Portal
 try socket says hub/declared.sock
 try other-socket says hub/other.sock
+try folder sh -c 'cat ~/shared/old && echo new >~/shared/part && mv ~/shared/part ~/shared/new'
 try argument cat "${1:-/nonexistent}"
 echo "end=yes"

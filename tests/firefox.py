@@ -49,6 +49,17 @@ with subtest("the camera asks, and then shows pictures"):
     question = json.loads(machine.succeed("cat /tmp/question"))
     assert question["application"] == "Firefox ESR" and question["permission"] == "camera", question
 
+with subtest("a download goes to the folder that Firefox has, after it has asked"):
+    answer({"save": "report.txt"})
+    browse("http://127.0.0.1:8080/download.html", "download")
+    machine.wait_until_succeeds("cmp /home/alice/Downloads/report.txt /etc/report.txt", timeout=12)
+    question = json.loads(machine.succeed("cat /tmp/question"))
+    assert question["folder"] == "/home/alice/Downloads", question
+    assert (
+        machine.succeed("stat -c %U /home/alice/Downloads/report.txt && ls /home/alice/Downloads")
+        == "alice\nreport.txt\n"
+    )
+
 with subtest("a profile from before moves in"):
     machine.succeed("""su - alice -c 'swaymsg "[app_id=firefox.*] kill"'""")
     machine.wait_until_fails(f"ls -d {GROUPS}/app-*", timeout=20)

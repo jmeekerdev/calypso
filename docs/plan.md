@@ -27,14 +27,14 @@ Left for later:
 
 - If a desktop lists its screens but not its windows, an application that wants both gets no dialog. It should offer what there is.
 
-## 4. Firefox every day (built, not tried by hand)
+## 4. Firefox every day (built, being tried)
 
-`docs/firefox.md` has the configuration. The VM test `firefox` covers pages, Firefox's own isolation of them, an extension with a helper, links and files while it runs, the camera, and moving a profile. It uses the ESR edition, which accepts an unsigned extension.
+`docs/firefox.md` has the configuration. The VM test `firefox` covers pages, Firefox's own isolation of them, an extension with a helper, links and files while it runs, the camera, downloads, and moving a profile. It uses the ESR edition, which accepts an unsigned extension.
 
 Still to do:
 
-- Try it every day on the real machine, with quickAdapt's extension.
-- Downloads land in the application's own home. Decide how they get out: ask for a place each time, or share a directory.
+- Tried by hand on 2026-12-29 with Firefox 162: the microphone and camera ask, and a window and a screen were shared through the picker. Still to confirm: the moved profile, quickAdapt's extension, links from other programs, and daily use.
+- Firefox can save only in the folders that the configuration lends it, because it creates a second file next to each download. Saving anywhere else would need a temporary folder for each file.
 - Chromium needs `--enable-features=WebRtcPipeWireCamera` for the camera, and has not been tried.
 
 ## 5. Hardening

@@ -1,5 +1,8 @@
 { pkgs, lib, ... }:
 let
+  pages = pkgs.runCommand "pages" { } ''
+    cp -r ${./firefox/pages} $out && chmod +w $out && seq 1 40000 >$out/report.txt
+  '';
   extension = pkgs.runCommand "reporter.xpi" { nativeBuildInputs = [ pkgs.zip ]; } ''
     cd ${./firefox} && zip -q $out manifest.json background.js
   '';
@@ -23,6 +26,7 @@ let
         install_url = "file://${extension}";
       };
       # Without this, it looks for cameras in /dev, where there are none.
+      Preferences."browser.download.useDownloadDir".Value = false;
       Preferences."media.webrtc.camera.allow-pipewire".Value = true;
       Preferences."media.navigator.permission.disabled".Value = true;
       Preferences."xpinstall.signatures.required" = {
@@ -52,6 +56,8 @@ in
       ];
       # A second start looks for the first one there.
       busNames = [ "org.mozilla.firefox" ];
+      # Firefox needs to create a second file next to each that it downloads.
+      folders = [ "Downloads" ];
       sockets = [ "hub/browser.sock" ];
     };
 
@@ -67,19 +73,21 @@ in
     };
 
     systemd.tmpfiles.rules = [
+      "d /home/alice/Downloads 0755 alice users -"
       "C /home/alice/local.html 0600 alice users - ${./firefox/pages/local.html}"
     ];
 
     # A profile from the time before isolation, which opens a page of its own.
     environment.etc."before/firefox/profiles.ini".source = ./firefox/profiles.ini;
     environment.etc."before/firefox/old/user.js".source = ./firefox/user.js;
+    environment.etc."report.txt".source = "${pages}/report.txt";
     environment.etc."import.sh".source = ./firefox/import.sh;
     security.sudo.wheelNeedsPassword = false;
     users.users.alice.extraGroups = [ "wheel" ];
 
     systemd.services.web = {
       wantedBy = [ "multi-user.target" ];
-      serviceConfig.ExecStart = "${lib.getExe pkgs.python3} -m http.server --bind 127.0.0.1 --directory ${./firefox/pages} 8080";
+      serviceConfig.ExecStart = "${lib.getExe pkgs.python3} -m http.server --bind 127.0.0.1 --directory ${pages} 8080";
     };
   };
 

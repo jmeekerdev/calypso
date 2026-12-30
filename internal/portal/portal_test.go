@@ -499,3 +499,28 @@ func TestTellsWhatMethodsTake(t *testing.T) {
 		}
 	}
 }
+
+func TestFilesInAFolderOfTheApplicationAreNotLentAgain(t *testing.T) {
+	d := newDesktop(t)
+	home, err := filepath.EvalSymlinks(d.Home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	folder := filepath.Join(home, "Downloads")
+	if err := os.Mkdir(folder, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	d.shared[otherPID] = application.Shared{Application: "other", Files: []string{folder}}
+	d.answers = []string{`{"save":"new.txt"}`}
+	if _, err := d.call(otherPID, "FileChooser", "SaveFile", "ssa{sv}", nil, "", "Save", options(nil)); err != nil {
+		t.Fatal(err)
+	}
+	code, results := d.response(t)
+	want := application.Link(application.Inside(folder) + "/new.txt")
+	if links := fmt.Sprint(results["uris"]); code != success || !strings.Contains(links, want) || len(d.given) > 0 {
+		t.Errorf("code %d, links %s, given %q", code, links, d.given)
+	}
+	if _, err := os.Stat(filepath.Join(folder, "new.txt")); err != nil {
+		t.Errorf("the picker did not start in the folder for downloads: %v", err)
+	}
+}

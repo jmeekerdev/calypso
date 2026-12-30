@@ -95,6 +95,9 @@ func (p *Portal) choose(c call, complete func(*picker.Request, map[string]any), 
 		r.Folder = p.folders[c.caller.key()]
 		p.mutex.Unlock()
 	}
+	if r.Folder == "" && r.Save {
+		r.Folder = filepath.Join(p.Home, "Downloads") // The picker starts in the home if there is none.
+	}
 	return p.ask(c, options, func(ctx context.Context) (results, error) {
 		result, err := p.pick(ctx, r)
 		if err != nil {
@@ -141,13 +144,21 @@ func (p *Portal) hand(c caller, paths []string) (links []string, err error) {
 		}
 		return links, nil
 	}
+	// What is in a directory of the application must not appear separately, because it could not be replaced then.
+	var missing []string
 	for i, path := range paths {
 		if paths[i], err = filepath.EvalSymlinks(path); err != nil {
 			return nil, err
 		}
-		links = append(links, application.Link(application.Inside(paths[i])))
+		inside, has := application.Within(paths[i], c.shared.Files)
+		if !has {
+			inside, missing = application.Inside(paths[i]), append(missing, paths[i])
+		}
+		links = append(links, application.Link(inside))
 	}
-	_, err = p.Share(c.pid, paths)
+	if len(missing) > 0 {
+		_, err = p.Share(c.pid, missing)
+	}
 	return links, err
 }
 

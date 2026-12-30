@@ -49,6 +49,7 @@ in
           "network.server"
           "gpu.graphics"
         ];
+        folders = [ "shared" ];
         sockets = [ "hub/declared.sock" ];
       };
       probe-bob = {
@@ -80,6 +81,8 @@ in
     };
     systemd.tmpfiles.rules = [
       "f /srv/secret 0644 root root - secret"
+      "d /home/alice/shared 0700 alice users -"
+      "f /home/alice/shared/old 0600 alice users - old"
       "f /home/alice/secret 0644 alice users - secret"
       "f /home/alice/picked 0600 alice users - picked"
       "f /home/alice/given 0600 alice users - given"

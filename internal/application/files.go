@@ -78,6 +78,16 @@ func Inside(path string) string {
 	return filepath.Join(layout.ApplicationFiles, hex.EncodeToString(sum[:8]), name)
 }
 
+// Within returns where an application finds something in one of the directories that it has.
+func Within(path string, files []string) (string, bool) {
+	for _, file := range files {
+		if rest, below := strings.CutPrefix(path, file+"/"); below {
+			return filepath.Join(Inside(file), rest), true
+		}
+	}
+	return "", false
+}
+
 // Outside is the reverse of Inside for something in one of the files and directories that an application has.
 func Outside(path string, files []string) (string, bool) {
 	for _, file := range files {
