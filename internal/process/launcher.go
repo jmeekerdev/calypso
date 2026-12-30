@@ -9,6 +9,7 @@ import (
 	"slices"
 	"syscall"
 
+	"github.com/jmeekerdev/calypso/internal/confine"
 	"github.com/jmeekerdev/calypso/internal/layout"
 	"github.com/jmeekerdev/calypso/internal/mounts"
 )
@@ -31,10 +32,9 @@ type Running struct {
 	command *exec.Cmd
 	group   group
 	// view is the pidfd of the main process, through which its view can be entered.
-	view *os.File
-	// terminal is the other end of the one that the application has, if any.
-	terminal *os.File
-	log      func(format string, args ...any)
+	view   *os.File
+	opened confine.Opened
+	log    func(format string, args ...any)
 }
 
 // Launch returns once the application runs. If any step of its isolation fails, it does not.
@@ -80,7 +80,7 @@ func (r *Running) start(a Application) error {
 		return errors.Join(err, specWriter.Close())
 	}
 	r.view = os.NewFile(uintptr(pidfd), "pidfd")
-	if r.terminal, err = a.Spec.Send(specWriter, resultReader); err != nil {
+	if r.opened, err = a.Spec.Send(specWriter, resultReader); err != nil {
 		_ = r.command.Process.Kill()
 		_ = r.command.Wait() // The copy always fails here, and has already told why.
 		return errors.Join(err, r.view.Close())
@@ -125,8 +125,8 @@ func (r *Running) End() (result syscall.WaitStatus, problem error) {
 	return result, problem
 }
 
-// Terminal returns the other end of the application's terminal to whoever connects it with the user, or nothing.
-func (r *Running) Terminal() *os.File { return r.terminal }
+// Opened returns the other ends of what the application has inside, to whoever connects them with the user.
+func (r *Running) Opened() confine.Opened { return r.opened }
 
 // Stopped waits until the main process stops, which is true, or ends.
 func (r *Running) Stopped() bool {

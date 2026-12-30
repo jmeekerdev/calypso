@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/jmeekerdev/calypso/internal/application"
@@ -82,10 +83,10 @@ func TestDamagedAnswersGrantNothing(t *testing.T) {
 
 func TestOnlyDeclaredPermissionsCanBeAnswered(t *testing.T) {
 	m := policy.Policy{Applications: []policy.Application{
-		{Name: "library", Users: []string{"bob"}}, {Name: "voice", Permissions: []policy.Permission{policy.Microphone}, Users: []string{"ann"}},
+		{Name: "library", Users: []string{"bob"}}, {Name: "voice", Permissions: []policy.Permission{policy.Microphone, policy.NetworkHosts}, Users: []string{"ann"}}, {Name: "notes", Users: []string{"ann"}},
 	}}
 	list := isolated(m, "ann")
-	if len(list) != 1 || list[0].Name != "voice" || len(isolated(m, "eve")) != 0 {
+	if len(list) != 2 || list[0].Name != "voice" || len(isolated(m, "eve")) != 0 {
 		t.Fatalf("applications %+v", list)
 	}
 	for _, tc := range []struct {
@@ -98,10 +99,34 @@ func TestOnlyDeclaredPermissionsCanBeAnswered(t *testing.T) {
 		{application.Change{Application: "voice", Answer: application.Allowed}, false},
 		{application.Change{Application: "voice"}, true}, {application.Change{Application: "voice", Permission: policy.Camera}, true},
 		{application.Change{Application: "voice", File: "/a", Answer: application.Revoked}, true}, {application.Change{Application: "voice", File: "/a", Answer: application.Allowed}, false},
+		{application.Change{Application: "voice", Host: "a.org", Answer: application.Allowed}, true}, {application.Change{Application: "voice", Host: "a.org", Answer: application.Revoked}, true},
+		{application.Change{Application: "voice", Host: "A.org", Answer: application.Allowed}, false}, {application.Change{Application: "voice", Host: "*.org", Answer: application.Allowed}, false},
+		{application.Change{Application: "voice", Host: "a.org"}, false}, {application.Change{Application: "voice", Host: "a.org", File: "/a", Answer: application.Revoked}, false},
+		{application.Change{Application: "notes", Host: "a.org", Answer: application.Allowed}, false}, {application.Change{Application: "notes", Host: "a.org", Answer: application.Revoked}, true},
 		{application.Change{Application: "library"}, false}, {application.Change{Application: "../x"}, false},
 	} {
 		if err := checkChange(list, tc.change); (err == nil) != tc.want {
 			t.Errorf("%+v: %v", tc.change, err)
+		}
+	}
+}
+
+func TestHostsAreRememberedUntilTheyAreRevoked(t *testing.T) {
+	store := answers{dir: t.TempDir()}
+	for _, tc := range []struct {
+		host   string
+		answer application.Answer
+		want   []string
+	}{
+		{"a.org", application.Allowed, []string{"a.org"}}, {"b.org", application.Allowed, []string{"a.org", "b.org"}}, {"a.org", application.Allowed, []string{"b.org", "a.org"}},
+		{"b.org", application.Revoked, []string{"a.org"}}, {"a.org", application.Revoked, nil},
+	} {
+		if err := store.change(1000, application.Change{Application: "agent", Host: tc.host, Answer: tc.answer}); err != nil {
+			t.Fatal(err)
+		}
+		given, err := store.of(1000)
+		if _, there := given["agent"]; err != nil || !slices.Equal(given["agent"].Hosts, tc.want) || there != (tc.want != nil) {
+			t.Errorf("after %s %s: got %+v, %v", tc.host, tc.answer, given, err)
 		}
 	}
 }

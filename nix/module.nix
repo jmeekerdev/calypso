@@ -12,6 +12,7 @@ let
   permissions = [
     "network.client"
     "network.server"
+    "network.hosts"
     "network.interfaces"
     "audio.playback"
     "microphone"
@@ -72,6 +73,21 @@ let
         default = [ ];
         example = [ 3000 ];
         description = "TCP ports of servers on this machine that the application may reach with network.client. Without them, it reaches only other machines.";
+      };
+      hosts = mkOption {
+        type = types.listOf (
+          types.strMatching "(\\*\\.)?[a-z0-9_-]+(\\.[a-z0-9_-]+)*(:[1-9][0-9]{0,4})?|\\[[0-9a-f:]+](:[1-9][0-9]{0,4})?"
+        );
+        default = [ ];
+        example = [
+          "api.example.org"
+          "*.example.org"
+          "example.org:22"
+        ];
+        description = ''
+          Other machines that the application may reach with network.hosts. It asks about all others.
+          Without a port, a name stands for encrypted connections to port 443. Only these hosts may be in the local network.
+        '';
       };
       tools = mkOption {
         type = types.listOf types.package;
@@ -155,6 +171,7 @@ let
             (has app [
               "network.client"
               "network.server"
+              "network.hosts"
             ])
             (settings [
               "ssl/certs"
@@ -182,6 +199,7 @@ let
         folders
         sockets
         localPorts
+        hosts
         ;
       tools = toolsOf app;
     }) cfg.applications;
@@ -272,6 +290,19 @@ in
           "network.server"
         ];
       message = "The isolated application ${name} has network.interfaces, which needs network.client or network.server.";
+    }) cfg.applications
+    ++ lib.mapAttrsToList (name: app: {
+      assertion = app.hosts == [ ] || has app [ "network.hosts" ];
+      message = "The isolated application ${name} has hosts, which need the permission network.hosts.";
+    }) cfg.applications
+    ++ lib.mapAttrsToList (name: app: {
+      assertion =
+        has app [ "network.hosts" ]
+        -> !has app [
+          "network.client"
+          "network.server"
+        ];
+      message = "The isolated application ${name} has network.hosts, which does nothing next to network.client or network.server.";
     }) cfg.applications
     ++ lib.mapAttrsToList (name: app: {
       assertion = has app [ "git.write" ] -> has app [ "folder.current" ];

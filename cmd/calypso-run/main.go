@@ -57,7 +57,7 @@ func run(program string, arguments []string) (int, error) {
 	defer application.CloseAll(files)
 	folder, current := application.Current()
 	defer application.CloseAll(current)
-	client := application.Client{Path: layout.Socket, Accept: accept, Attach: source.attach}
+	client := application.Client{Path: layout.Socket, Accept: accept, Attach: source.attach, Connect: connect}
 	return client.Run(application.Request{
 		Program: program, Arguments: arguments, Environment: application.Harmless(os.Environ()), Files: named, Folder: folder,
 		Shell: os.Getenv(devshell.Variable), Terminal: terminal.Of(os.Stdin, os.Stdout, os.Stderr),

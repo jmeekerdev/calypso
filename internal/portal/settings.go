@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"github.com/jmeekerdev/calypso/internal/dbus"
+	"github.com/jmeekerdev/calypso/internal/layout"
 	"github.com/jmeekerdev/calypso/internal/policy"
 )
 
@@ -110,27 +111,34 @@ func (p *Portal) SetAppearance(a Appearance) {
 }
 
 var proxies = map[string]method{
-	"Lookup": {"s", func(*Portal, call) (dbus.Answer, error) { return one("as", []any{"direct://"}) }},
+	"Lookup": {"s", func(_ *Portal, c call) (dbus.Answer, error) {
+		if c.caller.isolated() && c.caller.uses(policy.NetworkHosts) {
+			return one("as", []any{"http://" + layout.ApplicationProxy})
+		}
+		return one("as", []any{"direct://"})
+	}},
 }
 
 // connected is the highest of the values that the interface has.
 const connected = uint32(4)
 
 var network = map[string]method{
-	"GetAvailable":    {"", func(_ *Portal, c call) (dbus.Answer, error) { return one("b", c.caller.uses(policy.NetworkClient)) }},
+	"GetAvailable":    {"", func(_ *Portal, c call) (dbus.Answer, error) { return one("b", c.caller.networked()) }},
 	"GetMetered":      {"", func(*Portal, call) (dbus.Answer, error) { return one("b", false) }},
-	"CanReach":        {"su", func(_ *Portal, c call) (dbus.Answer, error) { return one("b", c.caller.uses(policy.NetworkClient)) }},
+	"CanReach":        {"su", func(_ *Portal, c call) (dbus.Answer, error) { return one("b", c.caller.networked()) }},
 	"GetConnectivity": {"", func(_ *Portal, c call) (dbus.Answer, error) { return one("u", connectivity(c.caller)) }},
 	"GetStatus": {"", func(_ *Portal, c call) (dbus.Answer, error) {
 		return one("a{sv}", dbus.Properties(map[string]dbus.Variant{
-			"available": dbus.BoolVariant(c.caller.uses(policy.NetworkClient)), "metered": dbus.BoolVariant(false), "connectivity": dbus.Uint32Variant(connectivity(c.caller)),
+			"available": dbus.BoolVariant(c.caller.networked()), "metered": dbus.BoolVariant(false), "connectivity": dbus.Uint32Variant(connectivity(c.caller)),
 		}))
 	}},
 }
 
+func (c caller) networked() bool { return c.uses(policy.NetworkClient) || c.uses(policy.NetworkHosts) }
+
 // connectivity says whether the application may use the network, and not whether there is one.
 func connectivity(c caller) uint32 {
-	if c.uses(policy.NetworkClient) {
+	if c.networked() {
 		return connected
 	}
 	return 1

@@ -175,6 +175,39 @@ with subtest("folders with more than work are refused"):
         assert machine.succeed("cat /tmp/ended").strip() == "126"
         assert "where=/home/user" in in_session(f"cd {folder} && agent"), folder
 
+with subtest("without the permission, there is no proxy"):
+    machine.wait_for_open_port(8080, "198.51.100.2")
+    alone = probe("fetcher listed.example asked.example")
+    expect(alone, proxy="", listed_example="000 000", asked_example="000 000", direct="no", own="yes")
+
+with subtest("the proxy leads to listed hosts, and to nothing else without a question"):
+    machine.succeed("rm -f /tmp/question")
+    listed = probe("fetcher-hosts listed.example a.below.example itself.example 127.0.0.1 10.99.0.2")
+    expect(listed, proxy="http://127.0.0.1:3128", listed_example="200 200", a_below_example="200 200")
+    expect(listed, itself_example="403 403", direct="no", own="yes", resolves="no")
+    assert listed["127-0-0-1"] == "403 403" and listed["10-99-0-2"] == "403 403", listed
+    machine.fail("test -e /tmp/question")
+
+with subtest("other hosts need an answer, which lasts as long as the user wants"):
+    answer({"answer": "no"})
+    expect(probe("fetcher-hosts asked.example"), asked_example="403 403")
+    question = json.loads(machine.succeed("cat /tmp/question"))
+    assert question == {"kind": "host", "application": "fetcher-hosts", "icon": "", "host": "asked.example:8080"}, (
+        question
+    )
+    answer({"answer": "now"})
+    expect(probe("fetcher-hosts asked.example"), asked_example="200 200")
+    answer({"answer": "always"})
+    expect(probe("fetcher-hosts asked.example"), asked_example="200 200")
+    machine.succeed("test -e /tmp/question")
+    answer({"answer": "no"})
+    expect(probe("fetcher-hosts asked.example other.example"), asked_example="200 200", other_example="403 403")
+
+with subtest("an answer does not open the local network"):
+    answer({"answer": "now"})
+    expect(probe("fetcher-hosts sneaky.example"), sneaky_example="403 403")
+    machine.succeed("grep sneaky.example /tmp/question")
+
 with subtest("without tools, an application has only its own programs"):
     develop = "SECRET=secret nix --extra-experimental-features nix-command develop --offline -f /etc/devshell.nix -c"
     in_session(f"{develop} sh -c 'hello && nix-store --version && test $GREETING$SECRET = hellosecret'")

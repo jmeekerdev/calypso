@@ -20,7 +20,7 @@
 | Part | Runs as | Does |
 |---|---|---|
 | `calypsod` | root, under systemd | starts applications, keeps data and answers, lends files |
-| `calypso-run` | the user, once per application | stands in place of the real program, connects it with desktop, message bus and sound |
+| `calypso-run` | the user, once per application | stands in place of the real program, connects it with desktop, message bus and sound, and is its proxy |
 | `calypso-portal` | the user, in the background | answers portals: files, links, notifications, camera, microphone, screen |
 | rules for WirePlumber | with the sound server | show each application only the sound and video that it may use |
 | dialogs | the user, one at a time | ask questions and pick files. Another program shows them, such as `quickadapt-dialog` |
@@ -36,6 +36,7 @@
 - `wayland`, `pipewire`: connections that are marked as isolated
 - `portal`, `menu`, `picker`, `dialog`: portals and their questions
 - `sockets`: connections of applications to sockets outside
+- `proxy`, `hosts`: the way to allowed hosts, and how their names are compared
 - `terminal`: terminals of applications, and their connection with that of the user
 - `policy`: applications and permissions
 - `accounts`: the users of the machine, and whose session a process belongs to
@@ -89,6 +90,7 @@ Without a permission, the configuration or a question. Everything else is hidden
 Permissions add to that:
 
 - `network.client` and `network.server`: name servers, `hosts`, certificates and the like in `/etc`.
+- `network.hosts`: certificates in `/etc`, and a proxy that leads to allowed hosts only. See below.
 - `network.interfaces`: addresses of the network cards and changes of the network, from the kernel (netlink and `ioctl`). See below.
 - `audio.playback` and `microphone`: the settings for ALSA.
 - `gpu.graphics` and `gpu.compute`: the drivers, and seven files in `/sys` by which they recognize the card. Without the permission, there is no OpenGL at all, not even one that draws with the processor.
@@ -135,6 +137,20 @@ With `network.client`, applications reach other machines, but not the servers on
 - `network.interfaces` also tells the hardware addresses of the cards and of devices nearby, because the kernel does not separate them from the rest.
 - **Still visible:** the machine's own address of each connection. An IPv6 address can contain the hardware address, unless the system makes private ones.
 
+## Allowed hosts
+
+With the permission `network.hosts`, a program reaches only hosts that the configuration names in `hosts`, and others once the user agrees. It cannot be combined with `network.client` or `network.server`.
+
+- **How:** the program has a network of its own, with nothing in it but a socket at `127.0.0.1:3128`. `calypso-run` listens there from outside, as an HTTP proxy. The usual variables, such as `https_proxy`, lead programs to it. Those that ignore them have no network.
+- **Names:** `example.org` stands for port 443, `example.org:22` for another one, and `*.example.org` for everything below. Connections without encryption use port 80, and so need `example.org:80`.
+- **The question** has three answers. "Until it ends" and "Don't allow" count until the program ends, and so does closing the window as a no. "Always" is remembered for this application, in whatever folder it is started. Questions come one after the other.
+- **The local network** is reachable only for hosts in the configuration. If the user allows another name and it leads there, the connection is refused, because the question cannot show where a name leads. Networks that the machine is directly connected to count as local, and so do those of containers.
+- **The machine itself** is never reachable in this way, not even if the configuration names it. The proxy has the rights of the user, so the firewall rule does not apply to it. It checks the address itself, at the moment when it connects.
+- **Nothing is looked up before a host is allowed**, because the name alone could carry something to a stranger's name server.
+- With encryption, the proxy sees only the name of the host, and does not look inside.
+- **Still possible:** an allowed host gets whatever the program sends. Sites where anyone can write, such as `github.com`, can receive secrets of the project. Large providers also serve many names at the same address, and the proxy cannot tell which one is asked for inside an encrypted connection.
+- There is no command yet to take back "Always". The answers are in `/var/lib/calypso/permissions`, which only root can change.
+
 ## Programs in a terminal
 
 Without the permission `terminal`, a program that is started in a terminal can only write there, and its input is empty. With it:
@@ -175,7 +191,7 @@ How the shell is found: `nix develop` names a file in the store in `NIX_GCROOT`,
 
 Everything that reads what an application says can be attacked through it. These parts matter most: the filter for the message bus and the portal run with all rights of the user, and the daemon with those of root.
 
-- **Fuzz targets** exist for messages and streams of the bus, the filter (raw messages and whole conversations), all methods of the portal, requests to the daemon, and the answers of PipeWire and the desktop. `go test` runs their samples each time, and `-fuzz` searches for new ones. The tests for the filter have their own list of what may pass, so a new method has to be added in both places.
+- **Fuzz targets** exist for names of hosts, messages and streams of the bus, the filter (raw messages and whole conversations), all methods of the portal, requests to the daemon, and the answers of PipeWire and the desktop. `go test` runs their samples each time, and `-fuzz` searches for new ones. The tests for the filter have their own list of what may pass, so a new method has to be added in both places.
 - **The filter refuses what it cannot read**, instead of leaving it to the bus. It redirects signals to our portal like calls, because those for the public name would reach the portal of the desktop.
 - **A message has at most about a million values.** Nested structures take no space in a message, so 1 MiB of them became more than 150 MiB in memory. The limit leaves room for a picture of 1 MiB in a notification.
 - **A strange message or a crash concerns only its sender.** The portal answers values that it refuses with an error and stays on the bus. It logs crashes and goes on, like the daemon.
@@ -209,7 +225,7 @@ The policy of the machine sets the limit, and each person decides within it. Ans
 
 | Without a question | Ask on first use | Not working yet |
 |---|---|---|
-| `network.client`, `network.server`, `network.interfaces`, `audio.playback`, `gpu.graphics`, `gpu.compute`, `x11`, `sandbox.inner`, `links.open`, `terminal`, `folder.current`, `git.write` | `microphone`, `camera`, `screen.capture` | `location`, `npu` |
+| `network.client`, `network.server`, `network.hosts` for hosts in the configuration, `network.interfaces`, `audio.playback`, `gpu.graphics`, `gpu.compute`, `x11`, `sandbox.inner`, `links.open`, `terminal`, `folder.current`, `git.write` | `microphone`, `camera`, `screen.capture`, `network.hosts` for all others | `location`, `npu` |
 
 Sharing the screen asks every time, because someone has to choose what to share.
 

@@ -73,6 +73,7 @@ type Portal struct {
 	notifications notifications
 	sessions      map[dbus.ObjectPath]*session
 	microphones   microphones
+	hosts         hostQuestions
 	cameras       []cameraConnection
 }
 
@@ -218,6 +219,8 @@ func (p *Portal) handle(m dbus.Message) (dbus.Answer, error) {
 		return p.closeSession(m)
 	case layout.Microphone:
 		return p.answerMicrophone(m, c)
+	case layout.Hosts:
+		return p.answerHost(m, c)
 	}
 	return p.runMethod(call{m, c})
 }

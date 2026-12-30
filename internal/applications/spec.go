@@ -35,6 +35,13 @@ type places struct {
 // usePortals tells GTK, Qt and xdg-open to ask the user's desktop for files, links and settings.
 var usePortals = []string{"GTK_USE_PORTAL=1", "GDK_DEBUG=portals", "QT_QPA_PLATFORMTHEME=xdgdesktopportal", "NIXOS_XDG_OPEN_USE_PORTAL=1"}
 
+// useProxy is what most programs in a terminal know. They reach their own servers without it.
+var useProxy = []string{
+	"http_proxy=http://" + layout.ApplicationProxy, "https_proxy=http://" + layout.ApplicationProxy, "no_proxy=localhost,127.0.0.1,::1",
+	"HTTP_PROXY=http://" + layout.ApplicationProxy, "HTTPS_PROXY=http://" + layout.ApplicationProxy, "NO_PROXY=localhost,127.0.0.1,::1",
+	"NODE_USE_ENV_PROXY=1",
+}
+
 // ways lead the application to each socket.
 var ways = map[string]struct {
 	target      string
@@ -61,6 +68,9 @@ func spec(p policy.Application, r application.Request, at places) confine.Spec {
 				{Source: at.data, Target: layout.ApplicationHome, Directory: true}, {Source: at.runtime, Target: runtimeDir, Directory: true},
 			},
 		},
+	}
+	if p.Allows(policy.NetworkHosts) {
+		s.Proxy, s.Environment = layout.ApplicationProxy, append(s.Environment, useProxy...)
 	}
 	if p.Allows(policy.Terminal) {
 		s.Terminal = r.Terminal

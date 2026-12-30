@@ -21,13 +21,15 @@ type Manage struct {
 	Change *Change `json:"change,omitempty"`
 }
 
-// Change replaces an answer. Unanswered forgets it, or all of an application if there is neither a permission nor a file.
+// Change replaces an answer. Unanswered forgets it, or all of an application if there is neither a permission nor a file or host.
 type Change struct {
 	Application string            `json:"application"`
 	Permission  policy.Permission `json:"permission,omitempty"`
 	Answer      Answer            `json:"answer,omitempty"`
 	// File is the path of one that the application must not use anymore.
 	File string `json:"file,omitempty"`
+	// Host is one that the application may reach from now on, or not anymore without a question.
+	Host string `json:"host,omitempty"`
 }
 
 // Managed is the state after a change.
@@ -36,11 +38,12 @@ type Managed struct {
 	Applications []Permissions `json:"applications"`
 }
 
-// Permissions are all that the policy declares for an application, and the files that its user has picked in it.
+// Permissions are all that the policy declares for an application, and the files and hosts that its user has added.
 type Permissions struct {
 	Application string   `json:"application"`
 	States      []State  `json:"states"`
 	Files       []string `json:"files"`
+	Hosts       []string `json:"hosts"`
 }
 
 // State is Unanswered only if the application has to ask.

@@ -202,3 +202,37 @@ func TestInputIsReadOnlyForThoseThatMay(t *testing.T) {
 		t.Error("a missing terminal goes unnoticed")
 	}
 }
+
+func TestTheProxyRunsUntilTheApplicationEnds(t *testing.T) {
+	other := nowhere(t)
+	for _, tc := range []struct {
+		started Started
+		files   []*os.File
+		problem error
+		want    []string
+	}{
+		{Started{Proxy: &Proxy{Hosts: []string{"a.org"}}}, []*os.File{other}, nil, []string{"a.org", "ended"}},
+		{Started{Terminal: true, Proxy: &Proxy{}}, []*os.File{other, other}, nil, []string{"ended"}},
+		{Started{Proxy: &Proxy{Hosts: []string{"a.org"}}}, []*os.File{other}, errors.New("broken"), []string{"a.org"}},
+		{Started{Terminal: true, Proxy: &Proxy{}}, []*os.File{other}, nil, nil}, {Started{}, []*os.File{other}, nil, nil},
+	} {
+		var notes []string
+		client := Client{
+			Path: serve(t, func(c Connection) error {
+				err := start(c, tc.started, tc.files...)
+				_ = c.Send(Ended{}) // The other side may have given up.
+				return err
+			}),
+			Accept: func(Offer, map[string]*os.File) ([]string, func(), error) { return nil, func() {}, nil },
+			Attach: func(*os.File) (Attachment, error) { return &person{}, nil },
+			Connect: func(_ *os.File, allowed []string) (func(), error) {
+				notes = append(notes, allowed...)
+				return func() { notes = append(notes, "ended") }, tc.problem
+			},
+		}
+		_, err := client.Run(Request{}, nowheres(t), nil)
+		if ran := slices.Contains(tc.want, "ended"); (err == nil) != ran || !slices.Equal(notes, tc.want) {
+			t.Errorf("%+v: got %q, %v", tc.started, notes, err)
+		}
+	}
+}

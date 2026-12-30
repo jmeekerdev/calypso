@@ -169,7 +169,7 @@ type fake struct{ signals chan syscall.Signal }
 func (f fake) End() (syscall.WaitStatus, error)  { return 0, nil }
 func (f fake) Signal(number syscall.Signal)      { f.signals <- number }
 func (f fake) Kill()                             {}
-func (f fake) Terminal() *os.File                { return nil }
+func (f fake) Opened() confine.Opened            { return confine.Opened{} }
 func (f fake) Stopped() bool                     { return false }
 func (f fake) Show(map[string]mounts.Lent) error { return nil }
 

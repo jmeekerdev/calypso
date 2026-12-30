@@ -14,6 +14,7 @@ import (
 
 	"github.com/jmeekerdev/calypso/internal/accounts"
 	"github.com/jmeekerdev/calypso/internal/application"
+	"github.com/jmeekerdev/calypso/internal/confine"
 	"github.com/jmeekerdev/calypso/internal/crash"
 	"github.com/jmeekerdev/calypso/internal/layout"
 	"github.com/jmeekerdev/calypso/internal/mounts"
@@ -40,8 +41,8 @@ type Program interface {
 	End() (result syscall.WaitStatus, problem error)
 	Signal(number syscall.Signal)
 	Kill()
-	// Terminal is the other end of the one that it has, or nil.
-	Terminal() *os.File
+	// Opened are the other ends of what it has inside.
+	Opened() confine.Opened
 	// Stopped waits until the program stops, which is true, or ends.
 	Stopped() bool
 	// Show makes files visible at paths inside.
@@ -321,14 +322,17 @@ func (s *Server) run(socket *net.UnixConn, a start) error {
 	return nil
 }
 
-// tellStarted hands over the terminal, of which the daemon keeps nothing.
+// tellStarted hands over the terminal and the proxy, of which the daemon keeps nothing.
 func tellStarted(connection application.Connection, i *instance) error {
-	started := application.Started{Input: i.application.Allows(policy.Terminal)}
-	terminal := i.program.Terminal()
-	if terminal == nil {
-		return connection.Send(started)
+	opened := i.program.Opened()
+	started := application.Started{Input: i.application.Allows(policy.Terminal), Terminal: opened.Terminal != nil}
+	if opened.Proxy != nil {
+		started.Proxy = &application.Proxy{Hosts: i.application.Hosts}
 	}
-	started.Terminal = true
+	err := errors.Join(connection.Send(started, opened.Files()...), opened.Close())
+	if err != nil || !started.Terminal {
+		return err
+	}
 	go func() {
 		for i.program.Stopped() {
 			if connection.Send(application.Ended{Stopped: true}) != nil {
@@ -336,7 +340,7 @@ func tellStarted(connection application.Connection, i *instance) error {
 			}
 		}
 	}()
-	return errors.Join(connection.Send(started, terminal), terminal.Close())
+	return nil
 }
 
 // launch returns a function that gives back what the application has used.

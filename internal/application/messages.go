@@ -67,12 +67,19 @@ type Decision struct {
 	Files []string `json:"files"`
 }
 
-// Started tells whether it runs. It comes with the other end of the terminal, if the application has one.
+// Started tells whether it runs. It comes with the other end of the terminal and the socket of the proxy, if the application has them.
 type Started struct {
 	// Terminal tells whether it has one, and Input whether it reads what comes from elsewhere.
-	Terminal bool   `json:"terminal,omitempty"`
-	Input    bool   `json:"input,omitempty"`
-	Error    string `json:"error,omitempty"`
+	Terminal bool `json:"terminal,omitempty"`
+	Input    bool `json:"input,omitempty"`
+	// Proxy is what the application may reach in this way, or missing if it cannot.
+	Proxy *Proxy `json:"proxy,omitempty"`
+	Error string `json:"error,omitempty"`
+}
+
+// Proxy names the hosts that need no question.
+type Proxy struct {
+	Hosts []string `json:"hosts"`
 }
 
 // Signal is passed on to the application.

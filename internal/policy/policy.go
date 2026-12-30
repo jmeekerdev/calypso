@@ -11,6 +11,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/jmeekerdev/calypso/internal/hosts"
 )
 
 // Every application has an ID of its own for each person who uses it. They are taken from this range,
@@ -60,6 +62,8 @@ type Application struct {
 	Sockets []string `json:"sockets,omitempty"`
 	// LocalPorts are those TCP ports of servers on the machine itself that it may reach with NetworkClient. Without them, it reaches none.
 	LocalPorts []uint16 `json:"localPorts,omitempty"`
+	// Hosts are those that it may reach with NetworkHosts without a question, such as "example.org", "*.example.org" or "example.org:22".
+	Hosts []string `json:"hosts,omitempty"`
 	// Tools are packages whose programs it finds next to its own.
 	Tools []string `json:"tools,omitempty"`
 }
@@ -142,6 +146,22 @@ func (a Application) checkNetwork() error {
 		return fmt.Errorf("%s has local ports, but not the permission %s", a.Name, NetworkClient)
 	case a.Allows(NetworkInterfaces) && !a.Allows(NetworkClient) && !a.Allows(NetworkServer):
 		return fmt.Errorf("%s has the permission %s, but none for the network", a.Name, NetworkInterfaces)
+	}
+	return a.checkHosts()
+}
+
+func (a Application) checkHosts() error {
+	allowed := a.Allows(NetworkHosts)
+	if len(a.Hosts) > 0 && !allowed {
+		return fmt.Errorf("%s has hosts, but not the permission %s", a.Name, NetworkHosts)
+	}
+	if allowed && (a.Allows(NetworkClient) || a.Allows(NetworkServer)) {
+		return fmt.Errorf("%s has the permission %s, which does nothing next to others for the network", a.Name, NetworkHosts)
+	}
+	for _, host := range a.Hosts {
+		if err := hosts.CheckPattern(host); err != nil {
+			return fmt.Errorf("%s cannot have this host: %w", a.Name, err)
+		}
 	}
 	return nil
 }

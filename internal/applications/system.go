@@ -12,8 +12,10 @@ import (
 var (
 	// Without them, there are no fonts, no local time and no libraries outside of the usual places.
 	basicSettings = []string{"fonts", "ld.so.cache", "localtime", "zoneinfo"}
-	// They say how names of other machines and services are found, and whom to trust.
-	networkSettings = []string{"gai.conf", "host.conf", "hosts", "nsswitch.conf", "protocols", "resolv.conf", "services", "ssl/certs", "ssl/trust-source"}
+	// They say how names of other machines and services are found.
+	networkSettings = []string{"gai.conf", "host.conf", "hosts", "nsswitch.conf", "protocols", "resolv.conf", "services"}
+	// They say whom to trust.
+	certificates = []string{"ssl/certs", "ssl/trust-source"}
 	// They lead programs that know only ALSA to PipeWire.
 	soundSettings = []string{"alsa", "asound.conf"}
 	// The server for PulseAudio is a part of PipeWire.
@@ -29,6 +31,9 @@ func settings(p policy.Application) []string {
 	list := append([]string{}, basicSettings...)
 	if networked(p) {
 		list = append(list, networkSettings...)
+	}
+	if networked(p) || p.Allows(policy.NetworkHosts) {
+		list = append(list, certificates...)
 	}
 	if p.Allows(policy.AudioPlayback) || p.Allows(policy.Microphone) {
 		list = append(list, soundSettings...)

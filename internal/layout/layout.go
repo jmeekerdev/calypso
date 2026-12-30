@@ -12,6 +12,9 @@ var Portal = "local." + brand.Name + ".Portal"
 // Microphone is an interface that our portal has for whoever starts applications.
 var Microphone = "local." + brand.Name + ".Microphone"
 
+// Hosts is the same for the proxy, which asks about hosts.
+var Hosts = "local." + brand.Name + ".Hosts"
+
 // PublicPortal is the name that toolkits know. The filter leads isolated applications from there to ours.
 const PublicPortal = "org.freedesktop.portal.Desktop"
 
@@ -59,6 +62,8 @@ const (
 	ApplicationX11 = "/tmp/.X11-unix/X0"
 	// ApplicationSockets has those of the user that it may use. Links in its runtime directory lead there.
 	ApplicationSockets = "/run/sockets"
+	// ApplicationProxy is where it reaches other hosts, in a network of its own.
+	ApplicationProxy = "127.0.0.1:3128"
 	// ApplicationFiles has what a person lets the application use of their own files.
 	ApplicationFiles = "/run/open"
 )

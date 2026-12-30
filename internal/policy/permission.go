@@ -7,6 +7,8 @@ type Permission string
 const (
 	NetworkClient Permission = "network.client"
 	NetworkServer Permission = "network.server"
+	// NetworkHosts lets it reach the hosts of the configuration through a proxy, and others once the user agrees.
+	NetworkHosts Permission = "network.hosts"
 	// NetworkInterfaces tells about the network cards, their addresses and changes of the network.
 	NetworkInterfaces Permission = "network.interfaces"
 	AudioPlayback     Permission = "audio.playback"
@@ -39,5 +41,5 @@ func (p Permission) Asks() bool {
 }
 
 var permissions = []Permission{
-	NetworkClient, NetworkServer, NetworkInterfaces, AudioPlayback, Microphone, Camera, Location, ScreenCapture, X11, InnerSandbox, GPUGraphics, GPUCompute, NPU, OpenLinks, Terminal, CurrentFolder, WriteGit, DevelopmentTools,
+	NetworkClient, NetworkServer, NetworkHosts, NetworkInterfaces, AudioPlayback, Microphone, Camera, Location, ScreenCapture, X11, InnerSandbox, GPUGraphics, GPUCompute, NPU, OpenLinks, Terminal, CurrentFolder, WriteGit, DevelopmentTools,
 }

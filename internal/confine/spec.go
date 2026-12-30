@@ -66,6 +66,8 @@ type Application struct {
 	Lent []Lent `json:"lent"`
 	// Terminal tells which files of the program are a terminal of its own, if any.
 	Terminal *terminal.Streams `json:"terminal,omitempty"`
+	// Proxy is an address in the program's own network, at which somebody outside listens, if any.
+	Proxy string `json:"proxy,omitempty"`
 	// Home is where the program starts.
 	Home string `json:"home"`
 }
@@ -97,12 +99,11 @@ func (s Spec) Namespaces() uintptr {
 func (s Spec) networked() bool { return s.Client || s.Server }
 
 // Send tells the copy what to become. It returns once the program runs or could not be started.
-// If the program has a terminal, its other end comes back.
-func (s Spec) Send(spec io.WriteCloser, result *net.UnixConn) (*os.File, error) {
+func (s Spec) Send(spec io.WriteCloser, result *net.UnixConn) (Opened, error) {
 	if err := errors.Join(json.NewEncoder(spec).Encode(s), spec.Close()); err != nil {
-		return nil, err
+		return Opened{}, err
 	}
-	other, err := receiveTerminal(result, s.Terminal != nil)
+	opened, err := s.receiveOpened(result)
 	if err == nil {
 		// The other end closes by itself when the program starts.
 		var problem []byte
@@ -110,10 +111,10 @@ func (s Spec) Send(spec io.WriteCloser, result *net.UnixConn) (*os.File, error) 
 			err = errors.New(string(problem))
 		}
 	}
-	if err != nil && other != nil {
-		return nil, errors.Join(err, other.Close())
+	if err != nil {
+		return Opened{}, errors.Join(err, opened.Close())
 	}
-	return other, err
+	return opened, nil
 }
 
 // Main is the program of the copy. It returns only on failure.
@@ -162,7 +163,7 @@ func become(spec io.ReadCloser) error {
 	if err := s.enterView(); err != nil {
 		return err
 	}
-	for _, step := range []func() error{s.goHome, s.openTerminal, s.restrict} {
+	for _, step := range []func() error{s.goHome, s.openForOthers, s.restrict} {
 		if err := step(); err != nil {
 			return err
 		}

@@ -16,6 +16,8 @@ type Client struct {
 	Accept func(offer Offer, sockets map[string]*os.File) (accepted []string, end func(), err error)
 	// Attach connects the user with a running application that reads its input. The terminal is nil if the input is something else.
 	Attach func(terminal *os.File) (Attachment, error)
+	// Connect answers at a socket through which the application reaches other hosts, until the returned function is called.
+	Connect func(proxy *os.File, allowed []string) (end func(), err error)
 }
 
 // Attachment is the connection of the user's terminal with that of an application.
@@ -42,10 +44,11 @@ func (c Client) Run(r Request, streams [Streams]*os.File, signals <-chan os.Sign
 		return 0, err
 	}
 	defer end()
-	attached, err := c.attach(connection)
+	attached, disconnect, err := c.attach(connection)
 	if err != nil {
 		return 0, err
 	}
+	defer disconnect()
 	go func() {
 		for number := range signals {
 			_ = connection.Send(Signal{Number: number.(syscall.Signal)})
@@ -55,23 +58,46 @@ func (c Client) Run(r Request, streams [Streams]*os.File, signals <-chan os.Sign
 }
 
 // attach returns once the application runs. Without input, there is nothing to connect.
-func (c Client) attach(connection Connection) (Attachment, error) {
+func (c Client) attach(connection Connection) (attached Attachment, disconnect func(), err error) {
 	var started Started
 	files, err := connection.Receive(&started)
 	if err != nil {
-		return nil, fmt.Errorf("the daemon did not start it: %w", err)
+		return nil, nil, fmt.Errorf("the daemon did not start it: %w", err)
 	}
-	if started.Error != "" || started.Terminal != (len(files) == 1) || len(files) > 1 {
+	if started.Error != "" || len(files) != started.files() {
 		CloseAll(files)
-		return nil, errors.New(cmp.Or(started.Error, "the daemon did not send the terminal"))
+		return nil, nil, errors.New(cmp.Or(started.Error, "the daemon did not send the terminal or the proxy"))
+	}
+	disconnect = func() {}
+	if started.Proxy != nil {
+		proxy := files[len(files)-1]
+		disconnect, err = c.Connect(proxy, started.Proxy.Hosts)
+		if err := errors.Join(err, proxy.Close()); err != nil {
+			CloseAll(files[:len(files)-1])
+			return nil, nil, fmt.Errorf("start the proxy: %w", err)
+		}
 	}
 	switch {
 	case started.Terminal:
-		return c.Attach(files[0])
+		attached, err = c.Attach(files[0])
 	case started.Input:
-		return c.Attach(nil)
+		attached, err = c.Attach(nil)
 	}
-	return nil, nil
+	if err != nil {
+		disconnect()
+	}
+	return attached, disconnect, err
+}
+
+// files is how many come with the message. The terminal is the first one.
+func (s Started) files() (count int) {
+	if s.Terminal {
+		count++
+	}
+	if s.Proxy != nil {
+		count++
+	}
+	return count
 }
 
 // wait returns the exit status, and lets the user continue an application that has stopped.

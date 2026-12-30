@@ -52,6 +52,18 @@ let
       bashOptions = [ ];
       text = builtins.readFile ./tools.sh;
     };
+  # Reaches other machines only through the proxy.
+  fetcher =
+    name:
+    pkgs.writeShellApplication {
+      inherit name;
+      runtimeInputs = [
+        pkgs.coreutils
+        pkgs.curl
+      ];
+      bashOptions = [ ];
+      text = builtins.readFile ./hosts.sh;
+    };
   typist = pkgs.writeShellScriptBin "typist" "exec ${lib.getExe pkgs.python3} ${./typist.py} \"$@\"";
 
   webServerCommand = "${lib.getExe pkgs.python3} -m http.server --bind 0.0.0.0 --directory /var/empty";
@@ -130,6 +142,16 @@ in
         package = worker "worker-develops";
         permissions = [ "tools.develop" ];
       };
+      fetcher.package = fetcher "fetcher";
+      fetcher-hosts = {
+        package = fetcher "fetcher-hosts";
+        permissions = [ "network.hosts" ];
+        hosts = [
+          "listed.example:8080"
+          "*.below.example:8080"
+          "itself.example:8080"
+        ];
+      };
       probe-bob = {
         package = probe "probe-bob";
         users = [ "bob" ];
@@ -151,6 +173,18 @@ in
     environment.etc."devshell.nix".source = ./devshell.nix;
     time.timeZone = "America/Denver";
     networking.hostName = "secretive";
+    networking.hosts = {
+      "10.99.0.2" = [
+        "listed.example"
+        "a.below.example"
+        "sneaky.example"
+      ];
+      "10.99.0.1" = [ "itself.example" ];
+      "198.51.100.2" = [
+        "asked.example"
+        "other.example"
+      ];
+    };
 
     # Two sockets of the user that repeat whatever they hear.
     systemd.user.sockets = lib.genAttrs [ "declared" "other" ] (name: {
