@@ -104,7 +104,7 @@ var allowedCalls = []uint32{
 	441, // epoll_pwait2
 
 	// Sockets, pipes, and memory shared with other programs.
-	syscall.SYS_PIPE, syscall.SYS_PIPE2, syscall.SYS_SOCKET, syscall.SYS_SOCKETPAIR, syscall.SYS_CONNECT, syscall.SYS_ACCEPT,
+	syscall.SYS_PIPE, syscall.SYS_PIPE2, syscall.SYS_CONNECT, syscall.SYS_ACCEPT,
 	syscall.SYS_ACCEPT4, syscall.SYS_BIND, syscall.SYS_LISTEN, syscall.SYS_GETSOCKNAME, syscall.SYS_GETPEERNAME, syscall.SYS_SETSOCKOPT,
 	syscall.SYS_GETSOCKOPT, syscall.SYS_SENDTO, syscall.SYS_RECVFROM, syscall.SYS_SENDMSG, syscall.SYS_RECVMSG, syscall.SYS_RECVMMSG,
 	syscall.SYS_SHUTDOWN, syscall.SYS_SHMGET, syscall.SYS_SHMAT, syscall.SYS_SHMCTL, syscall.SYS_SHMDT, syscall.SYS_SEMGET, syscall.SYS_SEMOP,

@@ -44,13 +44,16 @@ The rule is to deny by default (see `design.md`): only what is absolutely necess
 
 Done: everything that an application gets without a permission is listed in `design.md` with a reason. `/etc`, `/nix/store`, `/proc` and `/sys` now start empty and get only named entries, the name and ID of the machine are hidden, and web links always ask without `links.open`. It passed its trial on a real machine, after certificate authorities had been missing at first: what is hidden can break things that no VM test covers yet.
 
-Also done: an allowlist of system calls instead of a list of forbidden ones. A test tries about 50 dangerous calls, and the VM tests print what real applications were refused. The filter was also tried alone on a real AMD card with OpenGL, Vulkan, Firefox, Node.js, Python and ffmpeg. The whole has not had its trial on a real machine yet.
+Also done: an allowlist of system calls instead of a list of forbidden ones. A test tries about 50 dangerous calls, and the VM tests print what real applications were refused. The filter was also tried alone on a real AMD card with OpenGL, Vulkan, Firefox, Node.js, Python and ffmpeg.
+
+Also done: a list of allowed sockets, which leaves local ones, TCP and UDP, and netlink for addresses and routes with a network permission. A test tries about 30 others.
+
+The whole has not had its trial on a real machine yet.
 
 Left, in the order of `audit.md`, together with tests that attack:
 
-1. Only local and internet sockets, unless a permission says otherwise.
-2. No connections to servers on the machine itself with `network.client`. Such applications also still see the hardware addresses of network cards and the connections of others, in `/proc/net` and through netlink. To compare: a network namespace, which hides those too but needs forwarding; a firewall rule for the UIDs; systemd's `IPAddressDeny=`, which uses eBPF.
-3. Fuzzing the message bus filter, the protocols and the portal.
+1. No connections to servers on the machine itself with `network.client`. Such applications also still see the hardware addresses of network cards and the connections of others, in `/proc/net` and through netlink. To compare: a network namespace, which hides those too but needs forwarding; a firewall rule for the UIDs; systemd's `IPAddressDeny=`, which uses eBPF.
+2. Fuzzing the message bus filter, the protocols and the portal.
 
 This comes next, before Firefox has had to deal with the whole internet for long.
 

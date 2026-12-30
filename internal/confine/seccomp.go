@@ -25,11 +25,7 @@ const sysSeccomp = 317
 const (
 	callNumber       = 0
 	callArchitecture = 4
-	thirdArgument    = 32
 )
-
-// multipathTCP is a protocol that Landlock does not check, so programs must use plain TCP instead.
-const multipathTCP = 262
 
 func load(offset uint32) syscall.SockFilter {
 	return syscall.SockFilter{Code: syscall.BPF_LD | syscall.BPF_W | syscall.BPF_ABS, K: offset}
@@ -37,6 +33,11 @@ func load(offset uint32) syscall.SockFilter {
 
 func result(value uint32) syscall.SockFilter {
 	return syscall.SockFilter{Code: syscall.BPF_RET | syscall.BPF_K, K: value}
+}
+
+// keepBits clears all other bits of the loaded value.
+func keepBits(bits uint32) syscall.SockFilter {
+	return syscall.SockFilter{Code: syscall.BPF_ALU | syscall.BPF_AND | syscall.BPF_K, K: bits}
 }
 
 // skipIf jumps over the next instructions if the comparison holds.
@@ -51,12 +52,12 @@ func skipUnless(comparison uint16, value uint32, count int) syscall.SockFilter {
 
 // callFilter returns the program that the kernel runs before a system call. It remembers which calls always pass.
 func (s Spec) callFilter() []syscall.SockFilter {
+	sockets := s.socketFilter()
 	filter := []syscall.SockFilter{
 		load(callArchitecture), skipIf(syscall.BPF_JEQ, auditArchitecture, 1), result(filterKill),
-		load(callNumber), skipUnless(syscall.BPF_JEQ, syscall.SYS_SOCKET, 4),
-		load(thirdArgument), skipUnless(syscall.BPF_JEQ, multipathTCP, 1), result(filterError | uint32(syscall.EPROTONOSUPPORT)),
-		load(callNumber),
+		load(callNumber), skipIf(syscall.BPF_JEQ, syscall.SYS_SOCKET, 1), skipUnless(syscall.BPF_JEQ, syscall.SYS_SOCKETPAIR, len(sockets)),
 	}
+	filter = append(filter, sockets...)
 	for _, call := range s.calls() {
 		filter = append(filter, skipUnless(syscall.BPF_JEQ, call, 1), result(filterAllow))
 	}

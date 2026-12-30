@@ -25,7 +25,7 @@ The application sandbox is the strongest part of the project, and structurally c
    - `ioctl` is unfiltered.
    - Recommendation: an allowlist for applications, varied by permission. This is the largest single improvement.
 
-2. **Socket families are not restricted, apart from Multipath TCP.**
+2. **Solved: socket families were not restricted, apart from Multipath TCP.** A list allows local sockets, TCP and UDP (see `design.md`).
    - The laptop kernel enables `CRYPTO_USER_API`, packet sockets and Bluetooth (`packages/kernel/framework-13-amd-ai-300.config`).
    - The design doc says the kernel's crypto interface for programs should stay out, yet every application can open those sockets on the laptop.
    - Applications with `network.client` will probably reach Bluetooth sockets once BlueZ lands. This is unconfirmed.

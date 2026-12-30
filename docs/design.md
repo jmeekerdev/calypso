@@ -81,11 +81,12 @@ Without a permission, the configuration or a question. Everything else is hidden
 | Our portal: file dialog, files and links to open | The user decides each time. |
 | Our portal: light or dark, whether it may use the network | Toolkits ask for them, and they tell nothing else. |
 | About 270 of the kernel's 380 system calls | Listed by name in `confine`. See below. |
+| Local and internet sockets, the latter only for TCP and UDP | Its connections to display, sound and message bus, and between its own processes. Without a network permission, the internet ones reach only itself. |
 | Notifications, up to 50 | The user's decision: they carry the real name of the application, and cannot do anything. |
 
 Permissions add to that:
 
-- `network.client` and `network.server`: name servers, `hosts`, certificates and the like in `/etc`.
+- `network.client` and `network.server`: name servers, `hosts`, certificates and the like in `/etc`, and the kernel's messages about addresses and routes (netlink), by which programs notice another network.
 - `audio.playback` and `microphone`: the settings for ALSA.
 - `gpu.graphics` and `gpu.compute`: the drivers, and seven files in `/sys` by which they recognize the card. Without the permission, there is no OpenGL at all, not even one that draws with the processor.
 - `links.open`: web links open without a question.
@@ -100,6 +101,12 @@ A list names the calls that applications may use, and to them the kernel does no
 - The kernel logs what it refuses. If an application fails, `journalctl -k -g type=1326` shows its name (`comm`) and the number of the call (`syscall`). Not every line is a problem: Node.js asks for `io_uring`, and Firefox for disk quotas, and both do without.
 - `ioctl` is allowed with any argument. What it can do depends on the devices, and applications see only harmless ones, and the graphics card with `gpu.*`.
 - **Why not eBPF:** seccomp accepts only the older kind of BPF. The security hooks for eBPF check operations instead of calls, must be enabled when the machine starts, and need a compiler and a loader. A seccomp filter needs nothing that stays loaded, and no program can remove it.
+
+The same filter has a list of sockets, by family, type and protocol. The kernel answers for all others as if it lacked them:
+
+- Kinds that programs rarely need, but whose code in the kernel has often had holes: raw packets, Bluetooth, virtual machines, and the kernel's cryptography.
+- Internet protocols other than TCP and UDP, such as SCTP and Multipath TCP. Landlock does not check them, so they would get around the network permissions. `ping` does not work either.
+- All of netlink but addresses and routes, and that only with a network permission. The rest includes the firewall, the connections of others, and events of devices.
 
 ## On NixOS
 

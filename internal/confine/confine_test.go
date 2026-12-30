@@ -77,6 +77,7 @@ func probe() {
 	report("namespace", command.Start())
 	report("parts", tryNamespaces(partNamespaces))
 	report("mounts", tryNamespaces(syscall.CLONE_NEWUSER|syscall.CLONE_NEWNS))
+	probeSockets()
 	for name, call := range attacks {
 		// Whatever the arguments, a call that the filter lets through gives another error.
 		_, _, code := syscall.RawSyscall6(call, ^uintptr(0), ^uintptr(0), ^uintptr(0), ^uintptr(0), ^uintptr(0), ^uintptr(0))
