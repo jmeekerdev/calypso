@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"syscall"
 	"unsafe"
+
+	"github.com/jmeekerdev/calypso/internal/policy"
 )
 
 // Options of prctl, from linux/prctl.h.
@@ -74,7 +76,8 @@ func (s Spec) changeUser() error {
 	if err := prctl("keep capabilities", syscall.PR_SET_KEEPCAPS, 1, 0); err != nil {
 		return err
 	}
-	if _, _, code := syscall.RawSyscall(syscall.SYS_SETGROUPS, 0, 0, 0); code != 0 {
+	groups := []uint32{policy.ApplicationGroup}
+	if _, _, code := syscall.RawSyscall(syscall.SYS_SETGROUPS, uintptr(len(groups)), uintptr(unsafe.Pointer(&groups[0])), 0); code != 0 {
 		return fmt.Errorf("set groups: %w", code)
 	}
 	gid, uid := uintptr(s.GID), uintptr(s.UID)

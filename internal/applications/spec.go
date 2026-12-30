@@ -46,7 +46,7 @@ func spec(p policy.Application, r application.Request, at places) confine.Spec {
 		Command: append([]string{filepath.Join(p.Package, programs, r.Program)}, r.Arguments...), UID: at.id, GID: at.id,
 		Environment: slices.Concat(application.Harmless(r.Environment), systemEnvironment(p, at.shared),
 			[]string{"HOME=" + layout.ApplicationHome, "USER=user", "LOGNAME=user", "XDG_RUNTIME_DIR=" + runtimeDir}),
-		Client: p.Allows(policy.NetworkClient), Server: p.Allows(policy.NetworkServer),
+		Client: p.Allows(policy.NetworkClient), Server: p.Allows(policy.NetworkServer), Interfaces: p.Allows(policy.NetworkInterfaces),
 		Application: confine.Application{
 			Graphics:      p.Allows(policy.GPUGraphics) || p.Allows(policy.GPUCompute),
 			IsolatesParts: p.Allows(policy.InnerSandbox),

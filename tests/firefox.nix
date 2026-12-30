@@ -55,6 +55,7 @@ in
       permissions = [
         "camera"
         "network.client"
+        "network.interfaces"
         "sandbox.inner"
       ];
       # A second start looks for the first one there.

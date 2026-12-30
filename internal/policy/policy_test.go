@@ -67,6 +67,9 @@ func TestWrongPoliciesAreRefused(t *testing.T) {
 		`{"applications": [{"name": "notes", "package": "/a", "permissions": ["network.client"], "localPorts": [0]}]}`:     false,
 		`{"applications": [{"name": "notes", "package": "/a", "permissions": ["network.client"], "localPorts": [65536]}]}`: false,
 		`{"applications": [{"name": "notes", "package": "/a", "permissions": ["network.server"], "localPorts": [80]}]}`:    false,
+		`{"applications": [{"name": "notes", "package": "/a", "permissions": ["network.client", "network.interfaces"]}]}`:  true,
+		`{"applications": [{"name": "notes", "package": "/a", "permissions": ["network.server", "network.interfaces"]}]}`:  true,
+		`{"applications": [{"name": "notes", "package": "/a", "permissions": ["network.interfaces"]}]}`:                    false,
 	} {
 		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
 			t.Fatal(err)
@@ -79,7 +82,7 @@ func TestWrongPoliciesAreRefused(t *testing.T) {
 
 func TestIDsAvoidThoseOfContainers(t *testing.T) {
 	const lastSubordinate, firstForeign = 100000 + 29000*65536 - 1, 2147352576
-	if policy.FirstApplicationID <= lastSubordinate || policy.LastApplicationID >= firstForeign {
+	if policy.FirstApplicationID <= lastSubordinate || policy.ApplicationGroup >= firstForeign {
 		t.Error("NixOS or systemd uses some of the IDs")
 	}
 }

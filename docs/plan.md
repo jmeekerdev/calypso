@@ -46,16 +46,17 @@ Done: everything that an application gets without a permission is listed in `des
 
 Also done: an allowlist of system calls instead of a list of forbidden ones. A test tries about 50 dangerous calls, and the VM tests print what real applications were refused. The filter was also tried alone on a real AMD card with OpenGL, Vulkan, Firefox, Node.js, Python and ffmpeg.
 
-Also done: a list of allowed sockets, which leaves local ones, TCP and UDP, and netlink for addresses and routes with a network permission. A test tries about 30 others.
+Also done: a list of allowed sockets, which leaves local ones, TCP and UDP, and netlink for addresses and routes with a permission. A test tries about 30 others.
 
 Also done: a firewall rule keeps applications with `network.client` away from servers on the machine itself, except for ports in `localPorts`. The user chose it over a network namespace and systemd's `IPAddressDeny=`; the reasons are in `design.md`.
 
-The system calls, sockets and firewall rule have not had their trial on a real machine yet.
+The system calls, sockets and firewall rule have passed their trial on a real machine with Firefox: camera, microphone, screen sharing, video, a download and changing networks.
+
+Also done: applications no longer see the connections of others in `/proc/net`, and network cards with their hardware addresses only with the new permission `network.interfaces`. The user chose both. They have not had their trial on a real machine yet.
 
 Left, in the order of `audit.md`, together with tests that attack:
 
-1. With `network.client`, applications still see the hardware addresses of network cards and the connections of others, in `/proc/net` and through netlink.
-2. Fuzzing the message bus filter, the protocols and the portal.
+1. Fuzzing the message bus filter, the protocols and the portal.
 
 This comes next, before Firefox has had to deal with the whole internet for long.
 

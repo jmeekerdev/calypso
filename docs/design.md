@@ -86,7 +86,8 @@ Without a permission, the configuration or a question. Everything else is hidden
 
 Permissions add to that:
 
-- `network.client` and `network.server`: name servers, `hosts`, certificates and the like in `/etc`, and the kernel's messages about addresses and routes (netlink), by which programs notice another network.
+- `network.client` and `network.server`: name servers, `hosts`, certificates and the like in `/etc`.
+- `network.interfaces`: addresses of the network cards and changes of the network, from the kernel (netlink and `ioctl`). See below.
 - `audio.playback` and `microphone`: the settings for ALSA.
 - `gpu.graphics` and `gpu.compute`: the drivers, and seven files in `/sys` by which they recognize the card. Without the permission, there is no OpenGL at all, not even one that draws with the processor.
 - `links.open`: web links open without a question.
@@ -99,14 +100,14 @@ A list names the calls that applications may use, and to them the kernel does no
 
 - The list began as Docker's. Left out are calls for servers, debuggers and old programs, such as `io_uring`, `ptrace`, the older kind of asynchronous files, and message queues.
 - The kernel logs what it refuses. If an application fails, `journalctl -k -g type=1326` shows its name (`comm`) and the number of the call (`syscall`). Not every line is a problem: Node.js asks for `io_uring`, and Firefox for disk quotas, and both do without.
-- `ioctl` is allowed with any argument. What it can do depends on the devices, and applications see only harmless ones, and the graphics card with `gpu.*`.
+- `ioctl` is allowed with any argument, except for requests about network cards, which need `network.interfaces`. What it can do depends on the devices, and applications see only harmless ones, and the graphics card with `gpu.*`.
 - **Why not eBPF:** seccomp accepts only the older kind of BPF. The security hooks for eBPF check operations instead of calls, must be enabled when the machine starts, and need a compiler and a loader. A seccomp filter needs nothing that stays loaded, and no program can remove it.
 
 The same filter has a list of sockets, by family, type and protocol. The kernel answers for all others as if it lacked them:
 
 - Kinds that programs rarely need, but whose code in the kernel has often had holes: raw packets, Bluetooth, virtual machines, and the kernel's cryptography.
 - Internet protocols other than TCP and UDP, such as SCTP and Multipath TCP. Landlock does not check them, so they would get around the network permissions. `ping` does not work either.
-- All of netlink but addresses and routes, and that only with a network permission. The rest includes the firewall, the connections of others, and events of devices.
+- All of netlink but addresses and routes, and that only with `network.interfaces`. The rest includes the firewall, the connections of others, and events of devices.
 
 ## Servers on the same machine
 
@@ -117,9 +118,17 @@ With `network.client`, applications reach other machines, but not the servers on
 - Applications do not reach each other in this way either, or themselves, except at ports in `localPorts`. Other programs do reach an application with `network.server`.
 - `localPorts` counts from the next start of the application, also for its copies that already run.
 - **Still reachable:** the local network, and with it containers and virtual machines that have addresses of their own. What a server announces to the whole local network can also be heard.
-- **Still visible:** hardware addresses of network cards and the connections of others, in `/proc/net` and through netlink.
-- **Why not a network namespace:** it would hide those too, but it needs forwarding, name servers and the same rules as well, and applications would no longer notice another network.
+- **Why not a network namespace:** it would also hide network cards and connections of others, but it needs forwarding, name servers and the same rules as well, and applications would no longer notice another network.
 - **Why not `IPAddressDeny=` of systemd:** it knows only fixed addresses, so servers stay reachable at the address in the local network. It would also keep applications without a network from talking to themselves.
+
+## What applications see of the network
+
+- **Connections of others:** hidden from all applications, with all else in `/proc/net`. The kernel shows these files anew for each process, so nothing can be put over them. Instead, all applications are in the group 2014314496, and the daemon gives the machine's files to this group and takes its rights away. Everyone else can read them as before.
+- The daemon repeats this at each start of an application. If a kernel module adds a file later, applications that already run can read it.
+- Applications cannot leave the group, not even in a user namespace of their own.
+- **Network cards:** only with `network.interfaces`. Browsers need it for video calls (WebRTC), and to notice at once that the network has changed. Without it, Firefox still opens pages.
+- `network.interfaces` also tells the hardware addresses of the cards and of devices nearby, because the kernel does not separate them from the rest.
+- **Still visible:** the machine's own address of each connection. An IPv6 address can contain the hardware address, unless the system makes private ones.
 
 ## On NixOS
 
@@ -147,7 +156,7 @@ The policy of the machine sets the limit, and each person decides within it. Ans
 
 | Without a question | Ask on first use | Not working yet |
 |---|---|---|
-| `network.client`, `network.server`, `audio.playback`, `gpu.graphics`, `gpu.compute`, `x11`, `sandbox.inner`, `links.open` | `microphone`, `camera`, `screen.capture` | `location`, `npu` |
+| `network.client`, `network.server`, `network.interfaces`, `audio.playback`, `gpu.graphics`, `gpu.compute`, `x11`, `sandbox.inner`, `links.open` | `microphone`, `camera`, `screen.capture` | `location`, `npu` |
 
 Sharing the screen asks every time, because someone has to choose what to share.
 

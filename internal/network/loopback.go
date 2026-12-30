@@ -1,4 +1,4 @@
-// Package network prepares the network of programs that have one of their own.
+// Package network prepares the network for programs, and hides what they should not know about it.
 package network
 
 import (

@@ -37,6 +37,29 @@ var routeSockets = map[string]socketAttempt{
 	"routes datagram": {callSocket, 16, 2, 0},
 }
 
+// Requests that every program may make.
+const (
+	fionread = 0x541b
+	tcgets   = 0x5401
+)
+
+// interfaceRequests are about the interface lo, which every network has.
+var interfaceRequests = map[string]uintptr{
+	"names": 0x8912, "hardware address": 0x8927, "index": 0x8933, "address": 0x8915, "hardware address with high bits": 1<<32 | 0x8927,
+}
+
+// ask sends a request about the interface lo to a new socket.
+func ask(request uintptr) syscall.Errno {
+	socket, err := syscall.Socket(syscall.AF_INET, syscall.SOCK_DGRAM, 0)
+	if err != nil {
+		return syscall.EPERM
+	}
+	defer func() { _ = syscall.Close(socket) }()
+	argument := [40]byte{'l', 'o'}
+	_, _, code := syscall.Syscall(syscall.SYS_IOCTL, uintptr(socket), request, uintptr(unsafe.Pointer(&argument)))
+	return code
+}
+
 var forbiddenSockets = map[string]socketAttempt{
 	"unspecified":        {callSocket, 0, 1, 0},
 	"amateur radio":      {callSocket, 3, 5, 0},
@@ -74,6 +97,12 @@ var forbiddenSockets = map[string]socketAttempt{
 
 // probeSockets reports whether the filter let each socket through, even if the kernel lacks that kind.
 func probeSockets() {
+	for name, request := range map[string]uintptr{"harmless": fionread, "terminal": tcgets} {
+		fmt.Printf("request %s=%v\n", name, ask(request) != syscall.EPERM && ask(request) != syscall.ENOSYS)
+	}
+	for name, request := range interfaceRequests {
+		fmt.Printf("request %s=%v\n", name, ask(request) != syscall.ENOTTY)
+	}
 	for _, sockets := range []map[string]socketAttempt{usualSockets, routeSockets, forbiddenSockets} {
 		for name, s := range sockets {
 			var pair [2]int32
@@ -88,6 +117,7 @@ func TestOnlyOrdinarySocketsExist(t *testing.T) {
 		"offline": {},
 		"client":  {Client: true},
 		"server":  {Server: true},
+		"aware":   {Client: true, Interfaces: true},
 		"browser": {Client: true, Application: Application{IsolatesParts: true}},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -100,8 +130,18 @@ func TestOnlyOrdinarySocketsExist(t *testing.T) {
 				}
 			}
 			check(usualSockets, true)
-			check(routeSockets, spec.Client || spec.Server)
+			check(routeSockets, spec.Interfaces)
 			check(forbiddenSockets, false)
+			for name := range interfaceRequests {
+				if want := fmt.Sprintf("request %s=%v\n", name, spec.Interfaces); !strings.Contains(output, want) {
+					t.Errorf("no %q", want)
+				}
+			}
+			for _, want := range []string{"request harmless=true\n", "request terminal=true\n"} {
+				if !strings.Contains(output, want) {
+					t.Errorf("no %q", want)
+				}
+			}
 		})
 	}
 }

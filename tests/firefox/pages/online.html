@@ -1,0 +1,7 @@
+<!doctype html>
+<title>loading</title>
+<script>
+  addEventListener("offline", () => { document.title = "network gone"; });
+  addEventListener("online", () => { document.title = "network back"; });
+  document.title = navigator.onLine ? "network at first" : "no network at first";
+</script>

@@ -12,6 +12,7 @@ let
   permissions = [
     "network.client"
     "network.server"
+    "network.interfaces"
     "audio.playback"
     "microphone"
     "camera"
@@ -240,6 +241,15 @@ in
     ++ lib.mapAttrsToList (name: app: {
       assertion = app.localPorts == [ ] || has app [ "network.client" ];
       message = "The isolated application ${name} has localPorts, which need the permission network.client.";
+    }) cfg.applications
+    ++ lib.mapAttrsToList (name: app: {
+      assertion =
+        has app [ "network.interfaces" ]
+        -> has app [
+          "network.client"
+          "network.server"
+        ];
+      message = "The isolated application ${name} has network.interfaces, which needs network.client or network.server.";
     }) cfg.applications
     ++ lib.mapAttrsToList (name: app: {
       assertion = !lib.elem "${app.package}" installed;

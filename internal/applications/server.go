@@ -53,7 +53,9 @@ type Server struct {
 	Owners func(uid, gid, other uint32) (*os.File, error)
 	// OpenPorts lets an account reach these TCP ports of the machine itself, and no others.
 	OpenPorts func(id uint32, ports []uint16) error
-	Log       func(format string, args ...any)
+	// HideNetwork keeps applications from seeing the connections of others.
+	HideNetwork func() error
+	Log         func(format string, args ...any)
 
 	data    data
 	runtime runtime
@@ -325,6 +327,9 @@ func (s *Server) launchAt(connection application.Connection, i *instance, at pla
 	}
 	if err := s.showCopies(i); err != nil {
 		s.Log("show files to running copies of %s: %v", a.name, err)
+	}
+	if err := s.HideNetwork(); err != nil {
+		return nil, err
 	}
 	if err := s.OpenPorts(at.id, a.application.LocalPorts); err != nil {
 		return nil, errors.Join(err, release())

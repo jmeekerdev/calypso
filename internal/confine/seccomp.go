@@ -52,12 +52,14 @@ func skipUnless(comparison uint16, value uint32, count int) syscall.SockFilter {
 
 // callFilter returns the program that the kernel runs before a system call. It remembers which calls always pass.
 func (s Spec) callFilter() []syscall.SockFilter {
-	sockets := s.socketFilter()
+	sockets, requests := s.socketFilter(), s.requestFilter()
 	filter := []syscall.SockFilter{
 		load(callArchitecture), skipIf(syscall.BPF_JEQ, auditArchitecture, 1), result(filterKill),
 		load(callNumber), skipIf(syscall.BPF_JEQ, syscall.SYS_SOCKET, 1), skipUnless(syscall.BPF_JEQ, syscall.SYS_SOCKETPAIR, len(sockets)),
 	}
 	filter = append(filter, sockets...)
+	filter = append(filter, skipUnless(syscall.BPF_JEQ, syscall.SYS_IOCTL, len(requests)))
+	filter = append(filter, requests...)
 	for _, call := range s.calls() {
 		filter = append(filter, skipUnless(syscall.BPF_JEQ, call, 1), result(filterAllow))
 	}

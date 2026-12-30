@@ -19,6 +19,9 @@ const (
 	LastApplicationID  uint32 = 0x780fffff
 )
 
+// ApplicationGroup has all applications as members, so that files of the system can be closed to them alone.
+const ApplicationGroup = LastApplicationID + 1
+
 // Policy is what the administrator of the machine has decided.
 type Policy struct {
 	Applications []Application `json:"applications"`
@@ -97,21 +100,37 @@ func (a Application) check() error {
 		return fmt.Errorf("%q cannot be the name of an application", a.Name)
 	case !filepath.IsAbs(a.Package) || relative(a.Closure):
 		return fmt.Errorf("the package of %s is not a full path", a.Name)
-	case slices.Contains(a.LocalPorts, 0):
-		return fmt.Errorf("%s cannot have the local port 0", a.Name)
-	case len(a.LocalPorts) > 0 && !a.Allows(NetworkClient):
-		return fmt.Errorf("%s has local ports, but not the permission %s", a.Name, NetworkClient)
 	}
-	for _, permission := range a.Permissions {
-		if !slices.Contains(permissions, permission) {
-			return fmt.Errorf("%s has the unknown permission %q", a.Name, permission)
-		}
+	if err := errors.Join(a.checkPermissions(), a.checkNetwork()); err != nil {
+		return err
 	}
 	if i := slices.IndexFunc(a.Folders, badPath); i >= 0 {
 		return fmt.Errorf("%s cannot have the folder %q", a.Name, a.Folders[i])
 	}
 	if i := slices.IndexFunc(a.Sockets, badPath); i >= 0 {
 		return fmt.Errorf("%s cannot have the socket %q", a.Name, a.Sockets[i])
+	}
+	return nil
+}
+
+func (a Application) checkPermissions() error {
+	for _, permission := range a.Permissions {
+		if !slices.Contains(permissions, permission) {
+			return fmt.Errorf("%s has the unknown permission %q", a.Name, permission)
+		}
+	}
+	return nil
+}
+
+// checkNetwork finds settings that would do nothing.
+func (a Application) checkNetwork() error {
+	switch {
+	case slices.Contains(a.LocalPorts, 0):
+		return fmt.Errorf("%s cannot have the local port 0", a.Name)
+	case len(a.LocalPorts) > 0 && !a.Allows(NetworkClient):
+		return fmt.Errorf("%s has local ports, but not the permission %s", a.Name, NetworkClient)
+	case a.Allows(NetworkInterfaces) && !a.Allows(NetworkClient) && !a.Allows(NetworkServer):
+		return fmt.Errorf("%s has the permission %s, but none for the network", a.Name, NetworkInterfaces)
 	}
 	return nil
 }

@@ -19,7 +19,7 @@ The application sandbox is the strongest part of the project, and structurally c
 
 ## Gaps, most important first
 
-1. **Solved: the system call filter was a short denylist, the same for every application.** It is an allowlist now (see `design.md`), and `ioctl` stays unfiltered.
+1. **Solved: the system call filter was a short denylist, the same for every application.** It is an allowlist now (see `design.md`), and `ioctl` is filtered only for requests about network cards.
    - `internal/confine/syscalls_amd64.go` denies about 40 calls, so anything a new kernel adds is allowed.
    - It already shows drift: `open_tree` and `mount_setattr` are denied, but the newer `open_tree_attr` is not.
    - `ioctl` is unfiltered.
@@ -31,7 +31,7 @@ The application sandbox is the strongest part of the project, and structurally c
    - Applications with `network.client` will probably reach Bluetooth sockets once BlueZ lands. This is unconfirmed.
    - Recommendation: allow only local and internet sockets unless a permission says otherwise.
 
-3. **`network.client` shares the machine's network.** Solved for servers on the machine itself; the local network and what `/proc/net` shows remain.
+3. **`network.client` shares the machine's network.** Solved for servers on the machine itself and for what `/proc/net` and netlink show; the local network remains.
    - The application reaches every service on localhost and the whole local network. The design doc lists this as known.
    - Recommendation: a firewall rule that drops loopback traffic from application UIDs closes most of it cheaply.
 

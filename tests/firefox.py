@@ -54,6 +54,11 @@ with subtest("the camera asks, and then shows pictures"):
     question = json.loads(machine.succeed("cat /tmp/question"))
     assert question["application"] == "Firefox ESR" and question["permission"] == "camera", question
 
+with subtest("video calls find the addresses of the machine"):
+    browse("http://127.0.0.1:8080/call.html", "call")
+    title = shown("call ")["name"]
+    assert "192.168.1.1" in title, title
+
 with subtest("a download goes to the folder that Firefox has, after it has asked"):
     answer({"save": "report.txt"})
     browse("http://127.0.0.1:8080/download.html", "download")
@@ -72,5 +77,13 @@ with subtest("a profile from before moves in"):
     browse("", "old")
     shown("old page")
     machine.succeed("test -e /home/alice/.config/mozilla/firefox/old/user.js")
+
+with subtest("the browser notices when the network is gone and back"):
+    browse("http://127.0.0.1:8080/online.html", "online")
+    shown("network at first")
+    machine.succeed("ip link set eth0 down && ip link set eth1 down")
+    shown("network gone")
+    machine.succeed("ip link set eth0 up && ip link set eth1 up")
+    shown("network back")
 
 print("refused calls:", refused_calls())

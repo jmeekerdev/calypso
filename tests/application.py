@@ -99,6 +99,15 @@ with subtest("an application reaches only those servers on the machine that are 
     assert machine.succeed("cat /tmp/ended").strip() == "0"
     expect(permitted, connect="no", own_address="no", declared_port="yes")
 
+with subtest("an application with a network does not see that of others"):
+    hidden = {"connections": "no", "connections_of_child": "no", "connections_of_inner": "no", "network_files": "0"}
+    expect(permitted, interfaces="0", **hidden)
+    aware = probe("probe-interfaces")
+    expect(aware, inner="yes", **hidden)
+    assert int(aware["interfaces"]) >= 3, aware["interfaces"]
+    in_session("cat /proc/net/tcp /proc/net/arp /proc/net/dev && ls /proc/net/stat")
+    assert machine.succeed("cat /tmp/ended").strip() == "0"
+
 with subtest("the rules survive when others remove theirs"):
     machine.succeed("nft flush ruleset && nft list table inet calypso")
     machine.fail("nft delete table inet calypso")

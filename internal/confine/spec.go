@@ -37,6 +37,8 @@ type Spec struct {
 	// Client and Server allow connecting and listening. Without both, the program has a network of its own.
 	Client bool `json:"client"`
 	Server bool `json:"server"`
+	// Interfaces allows asking about network cards, their addresses and changes of the network.
+	Interfaces bool `json:"interfaces"`
 	// Listens tells that the program gets a socket from the daemon.
 	Listens bool `json:"listens"`
 	Application

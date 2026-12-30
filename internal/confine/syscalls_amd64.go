@@ -18,7 +18,7 @@ var allowedCalls = []uint32{
 	syscall.SYS_LCHOWN, syscall.SYS_FCHOWNAT, syscall.SYS_UMASK, syscall.SYS_TRUNCATE, syscall.SYS_FTRUNCATE, syscall.SYS_FALLOCATE,
 	syscall.SYS_UTIME, syscall.SYS_UTIMES, syscall.SYS_FUTIMESAT, syscall.SYS_UTIMENSAT, syscall.SYS_STATFS, syscall.SYS_FSTATFS,
 	syscall.SYS_SYNC, syscall.SYS_FSYNC, syscall.SYS_FDATASYNC, syscall.SYS_SYNC_FILE_RANGE, syscall.SYS_FADVISE64, syscall.SYS_READAHEAD,
-	syscall.SYS_SENDFILE, syscall.SYS_SPLICE, syscall.SYS_FLOCK, syscall.SYS_FCNTL, syscall.SYS_IOCTL, syscall.SYS_DUP, syscall.SYS_DUP2,
+	syscall.SYS_SENDFILE, syscall.SYS_SPLICE, syscall.SYS_FLOCK, syscall.SYS_FCNTL, syscall.SYS_DUP, syscall.SYS_DUP2,
 	syscall.SYS_DUP3, syscall.SYS_INOTIFY_INIT, syscall.SYS_INOTIFY_INIT1, syscall.SYS_INOTIFY_ADD_WATCH, syscall.SYS_INOTIFY_RM_WATCH,
 	306, // syncfs
 	316, // renameat2

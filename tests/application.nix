@@ -10,6 +10,7 @@ let
         pkgs.findutils
         pkgs.getent
         pkgs.gnugrep
+        pkgs.iproute2
         pkgs.netcat
         pkgs.nix
         pkgs.systemd
@@ -60,6 +61,14 @@ in
         folders = [ "shared" ];
         sockets = [ "hub/declared.sock" ];
         localPorts = [ 8090 ];
+      };
+      probe-interfaces = {
+        package = probe "probe-interfaces";
+        permissions = [
+          "network.client"
+          "network.interfaces"
+          "sandbox.inner"
+        ];
       };
       probe-bob = {
         package = probe "probe-bob";

@@ -13,6 +13,7 @@ import (
 	"github.com/jmeekerdev/calypso/internal/confine"
 	"github.com/jmeekerdev/calypso/internal/firewall"
 	"github.com/jmeekerdev/calypso/internal/layout"
+	"github.com/jmeekerdev/calypso/internal/network"
 	"github.com/jmeekerdev/calypso/internal/policy"
 	"github.com/jmeekerdev/calypso/internal/process"
 )
@@ -58,6 +59,7 @@ func run() error {
 			return running, nil
 		},
 		Owners: process.Owners, OpenPorts: wall.Allow, Log: log,
+		HideNetwork: func() error { return network.HideFrom(policy.ApplicationGroup, network.Facts) },
 	}
 	listener, err := server.Listen()
 	if err != nil {

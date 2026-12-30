@@ -1,0 +1,15 @@
+<!doctype html>
+<title>loading</title>
+<script>
+  // Browsers tell pages the real addresses only while these use the camera.
+  const addresses = [];
+  const peer = new RTCPeerConnection();
+  peer.onicecandidate = ({ candidate }) => {
+    if (candidate) addresses.push(candidate.address);
+    else document.title = `call ${addresses.join(" ")}`;
+  };
+  navigator.mediaDevices.getUserMedia({ video: true }).then(async () => {
+    peer.createDataChannel("test");
+    await peer.setLocalDescription(await peer.createOffer());
+  }).catch((error) => { document.title = `call ${error}`; });
+</script>

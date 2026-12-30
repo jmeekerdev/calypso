@@ -7,11 +7,13 @@ type Permission string
 const (
 	NetworkClient Permission = "network.client"
 	NetworkServer Permission = "network.server"
-	AudioPlayback Permission = "audio.playback"
-	Microphone    Permission = "microphone"
-	Camera        Permission = "camera"
-	Location      Permission = "location"
-	ScreenCapture Permission = "screen.capture"
+	// NetworkInterfaces tells about the network cards, their addresses and changes of the network.
+	NetworkInterfaces Permission = "network.interfaces"
+	AudioPlayback     Permission = "audio.playback"
+	Microphone        Permission = "microphone"
+	Camera            Permission = "camera"
+	Location          Permission = "location"
+	ScreenCapture     Permission = "screen.capture"
 	// X11 gives the application an X server of its own.
 	X11 Permission = "x11"
 	// InnerSandbox lets browsers isolate web pages with namespaces.
@@ -29,5 +31,5 @@ func (p Permission) Asks() bool {
 }
 
 var permissions = []Permission{
-	NetworkClient, NetworkServer, AudioPlayback, Microphone, Camera, Location, ScreenCapture, X11, InnerSandbox, GPUGraphics, GPUCompute, NPU, OpenLinks,
+	NetworkClient, NetworkServer, NetworkInterfaces, AudioPlayback, Microphone, Camera, Location, ScreenCapture, X11, InnerSandbox, GPUGraphics, GPUCompute, NPU, OpenLinks,
 }

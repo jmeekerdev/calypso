@@ -55,6 +55,12 @@ try own-address connects 10.99.0.1 8080
 try declared-port connects 127.0.0.1 8090
 try elsewhere connects 10.99.0.2 8080
 try listen listens 8081
+try connections cat /proc/net/tcp
+try connections-of-child sh -c 'cat /proc/$$/net/tcp; test -r /proc/$$/net/arp'
+try inner unshare --user --map-root-user true
+try connections-of-inner unshare --user --map-root-user cat /proc/net/tcp
+echo "network-files=$(find /proc/self/net/ -mindepth 1 -maxdepth 1 -readable | wc -l)"
+echo "interfaces=$(ip -o link 2>/dev/null | wc -l)"
 try graphics test -e /dev/dri/renderD128
 try portal starts org.freedesktop.portal.Desktop
 echo "portal-process=$(bus GetConnectionUnixProcessID s org.freedesktop.portal.Desktop 2>/dev/null | cut -d" " -f2)"
