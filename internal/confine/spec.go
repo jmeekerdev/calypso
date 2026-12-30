@@ -79,6 +79,8 @@ type Shown struct {
 type Lent struct {
 	Path      string `json:"path"`
 	Directory bool   `json:"directory"`
+	// Covers means that it takes the place of something in what was lent before.
+	Covers bool `json:"covers,omitempty"`
 }
 
 // Namespaces returns what the copy must not share with the daemon.

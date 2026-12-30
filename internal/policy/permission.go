@@ -25,6 +25,10 @@ const (
 	OpenLinks Permission = "links.open"
 	// Terminal gives the application a terminal of its own, or whatever else its input is.
 	Terminal Permission = "terminal"
+	// CurrentFolder lends the application the folder in which it is started.
+	CurrentFolder Permission = "folder.current"
+	// WriteGit lets it change the Git repository there, whose settings name programs that the user's own Git runs.
+	WriteGit Permission = "git.write"
 )
 
 // Asks reports whether a person has to agree before an application uses the permission for the first time.
@@ -33,5 +37,5 @@ func (p Permission) Asks() bool {
 }
 
 var permissions = []Permission{
-	NetworkClient, NetworkServer, NetworkInterfaces, AudioPlayback, Microphone, Camera, Location, ScreenCapture, X11, InnerSandbox, GPUGraphics, GPUCompute, NPU, OpenLinks, Terminal,
+	NetworkClient, NetworkServer, NetworkInterfaces, AudioPlayback, Microphone, Camera, Location, ScreenCapture, X11, InnerSandbox, GPUGraphics, GPUCompute, NPU, OpenLinks, Terminal, CurrentFolder, WriteGit,
 }

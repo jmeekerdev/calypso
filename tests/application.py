@@ -130,6 +130,51 @@ with subtest("an application reaches only those folders of the user that are dec
 with subtest("a file on the command line is lent"):
     expect(probe("probe /home/alice/given"), argument="yes", user_files="no")
 
+with subtest("without the permission, the current folder stays outside"):
+    commit = "git -c user.name=alice -c user.email=alice@example.org commit -qm"
+    in_session(
+        "mkdir ~/project ~/plain ~/linked ~/tree && echo own >~/neighbor && echo hello | tee ~/project/note ~/plain/note"
+        f" && cd ~/project && git init -q && git add note && {commit} first"
+        " && ln -s ../project/.git ~/linked/.git && git worktree add -q ~/tree/work"
+        " && ln -s project ~/shortcut"
+    )
+    assert machine.succeed("cat /tmp/ended").strip() == "0"
+    denied = probe("cd ~/project && agent note")
+    expect(denied, where="/home/user", note="", argument="hello", project="no", neighbor="no")
+
+with subtest("with the permission, an application has the folder at its real path, and nothing beside it"):
+    agent = probe("cd ~/shortcut && agent-permitted note")
+    expect(agent, where="/home/alice/project", note="hello", argument="hello", project="yes", beside="project")
+    expect(agent, neighbor="no", write_beside="no", write="yes", run="yes")
+    assert machine.succeed("stat -c %U /home/alice/project/new && cat /home/alice/project/new") == "alice\nchanged\n"
+    expect(probe("cd ~/plain && agent-permitted ~/neighbor"), project="no", note="hello", argument="own")
+
+with subtest("Git can be read, but not changed"):
+    protected = {"configure": "no", "hook": "no", "lead_elsewhere": "no", "replace": "no", "overwrite": "no"}
+    expect(agent, status="?? new", commit="no", **protected)
+    expect(probe("cd ~/tree/work && agent-permitted"), commit="no", **protected)
+    machine.succeed("grep -q /home/alice/project /home/alice/tree/work/.git")
+
+with subtest("with another permission, an application commits"):
+    expect(probe("cd ~/project && agent-git commit"), commit="yes")
+    authors = in_session("cd ~/project && git log --format=%an")
+    assert authors.split() == ["agent", "alice"], authors
+
+with subtest("folders with more than work are refused"):
+    for folder, reason in {
+        "~": "everything that you have",
+        "/": "everything that you have",
+        "~/.config": "settings and secrets",
+        "~/project/.git": "belongs to Git",
+        "/etc/calypso": "belongs to the system",
+        "/srv/others": "not a folder of yours",
+        "~/linked": "cannot be used",
+    }.items():
+        output = in_session(f"mkdir -p ~/.config && cd {folder} && agent-permitted")
+        assert reason in output and "where=" not in output, f"{folder}: {output}"
+        assert machine.succeed("cat /tmp/ended").strip() == "126"
+        assert "where=/home/user" in in_session(f"cd {folder} && agent"), folder
+
 with subtest("an application without the permission has neither a terminal nor input"):
     plain = probe("TERM=xterm typist console")
     expect(plain, streams="", controlling="no", described="no", typed="", terminals="ptmx")

@@ -10,13 +10,14 @@ import (
 
 // From linux/mount.h and linux/fcntl.h. All architectures use the same numbers.
 const (
-	sysMountSetattr  = 442
-	emptyPath        = 0x1000 // AT_EMPTY_PATH
-	attributeNoSUID  = 0x2
-	attributeNoDev   = 0x4
-	attributeOwners  = 0x100000 // MOUNT_ATTR_IDMAP
-	privateMount     = syscall.MS_PRIVATE
-	currentDirectory = -100 // AT_FDCWD
+	sysMountSetattr   = 442
+	emptyPath         = 0x1000 // AT_EMPTY_PATH
+	attributeReadOnly = 0x1
+	attributeNoSUID   = 0x2
+	attributeNoDev    = 0x4
+	attributeOwners   = 0x100000 // MOUNT_ATTR_IDMAP
+	privateMount      = syscall.MS_PRIVATE
+	currentDirectory  = -100 // AT_FDCWD
 )
 
 // attributes matches struct mount_attr.
@@ -71,6 +72,9 @@ func Received(file *os.File) Detached { return Detached{file: file} }
 // File is how another process can receive the copy.
 func (d Detached) File() *os.File { return d.file }
 
+// Protect makes the copy read-only. Whoever has the original can still change it.
+func (d Detached) Protect() error { return d.change(attributes{set: attributeReadOnly}) }
+
 // Within runs a function that sees another view.
 func Within(namespace *os.File, work func() error) error {
 	return apart(func() error {
@@ -103,6 +107,9 @@ func (l Lent) Show(path string) error {
 	}
 	return l.Mount.attach(path)
 }
+
+// Cover puts the copy on top of what is at a path. It creates nothing, and does not follow a link there.
+func (l Lent) Cover(path string) error { return l.Mount.attach(path) }
 
 func (l Lent) createTarget(path string) error {
 	if l.Directory {

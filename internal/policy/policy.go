@@ -119,6 +119,9 @@ func (a Application) checkPermissions() error {
 			return fmt.Errorf("%s has the unknown permission %q", a.Name, permission)
 		}
 	}
+	if a.Allows(WriteGit) && !a.Allows(CurrentFolder) {
+		return fmt.Errorf("%s has the permission %s, but not %s", a.Name, WriteGit, CurrentFolder)
+	}
 	return nil
 }
 

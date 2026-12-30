@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"slices"
 
 	"github.com/jmeekerdev/calypso/internal/application"
@@ -76,16 +77,23 @@ func (l lent) addTo(a *process.Application) {
 	}
 }
 
-// translate replaces those arguments that name files.
-func translate(r application.Request) ([]string, error) {
+// translate replaces those arguments that name files. What is in the current folder has the same path inside.
+func translate(r application.Request, folder string) ([]string, error) {
 	arguments := slices.Clone(r.Arguments)
 	for _, file := range r.Files {
 		if file.Index < 0 || file.Index >= len(arguments) {
 			return nil, errors.New("a file belongs to no argument")
 		}
-		arguments[file.Index] = application.Inside(file.Path)
+		path := application.Inside(file.Path)
+		if folder != "" && application.Contains(folder, file.Path) {
+			path = file.Path
+			if filepath.Join(folder, arguments[file.Index]) == path {
+				continue
+			}
+		}
+		arguments[file.Index] = path
 		if file.Link {
-			arguments[file.Index] = application.Link(arguments[file.Index])
+			arguments[file.Index] = application.Link(path)
 		}
 	}
 	return arguments, nil

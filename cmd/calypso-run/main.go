@@ -54,11 +54,13 @@ func run(program string, arguments []string) (int, error) {
 		return 0, err
 	}
 	defer application.CloseAll(files)
+	folder, current := application.Current()
+	defer application.CloseAll(current)
 	client := application.Client{Path: layout.Socket, Accept: accept, Attach: source.attach}
 	return client.Run(application.Request{
-		Program: program, Arguments: arguments, Environment: application.Harmless(os.Environ()), Files: named,
+		Program: program, Arguments: arguments, Environment: application.Harmless(os.Environ()), Files: named, Folder: folder,
 		Terminal: terminal.Of(os.Stdin, os.Stdout, os.Stderr),
-	}, [application.Streams]*os.File{source.reader, output[0], output[1]}, signals, files...)
+	}, [application.Streams]*os.File{source.reader, output[0], output[1]}, signals, append(files, current...)...)
 }
 
 // relay keeps our own output away from the application, because it may be a terminal, from which one could also read.

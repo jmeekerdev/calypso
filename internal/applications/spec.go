@@ -1,6 +1,7 @@
 package applications
 
 import (
+	"cmp"
 	"path/filepath"
 	"slices"
 
@@ -24,6 +25,8 @@ type places struct {
 	soundServer policy.Program
 	// shared has icons and the like, or is empty if they are in /usr.
 	shared string
+	// folder is where the application starts, or empty if that is its own home.
+	folder string
 }
 
 // usePortals tells GTK, Qt and xdg-open to ask the user's desktop for files, links and settings.
@@ -50,7 +53,7 @@ func spec(p policy.Application, r application.Request, at places) confine.Spec {
 		Application: confine.Application{
 			Graphics:      p.Allows(policy.GPUGraphics) || p.Allows(policy.GPUCompute),
 			IsolatesParts: p.Allows(policy.InnerSandbox),
-			Home:          layout.ApplicationHome, Settings: settings(p), Closure: p.Closure, Files: ownFiles(p, at.id),
+			Home:          cmp.Or(at.folder, layout.ApplicationHome), Settings: settings(p), Closure: p.Closure, Files: ownFiles(p, at.id),
 			Shown: []confine.Shown{
 				{Source: at.data, Target: layout.ApplicationHome, Directory: true}, {Source: at.runtime, Target: runtimeDir, Directory: true},
 			},

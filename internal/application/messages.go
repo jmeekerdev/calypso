@@ -14,7 +14,7 @@ import (
 // Streams is the number of files for input, output and errors.
 const Streams = 3
 
-// Request names what to start. It comes with files for input, output and errors, and one for each of Files.
+// Request names what to start. It comes with files for input, output and errors, and one for each of Files, and those of Folder.
 type Request struct {
 	// Manage replaces all else, comes without files and is answered with Managed.
 	Manage *Manage `json:"manage,omitempty"`
@@ -24,6 +24,8 @@ type Request struct {
 	Arguments   []string   `json:"arguments"`
 	Environment []string   `json:"environment"`
 	Files       []Argument `json:"files"`
+	// Folder is the current one, which only some applications get.
+	Folder *Folder `json:"folder,omitempty"`
 	// Terminal tells which of input, output and errors are one, or is missing if there is none.
 	Terminal *terminal.Streams `json:"terminal,omitempty"`
 }

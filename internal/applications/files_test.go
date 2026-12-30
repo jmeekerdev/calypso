@@ -49,13 +49,13 @@ func TestArgumentsNameFilesInside(t *testing.T) {
 	r := application.Request{Arguments: []string{"-x", "a.txt", "file:///home/ann/b%20c"}, Files: []application.Argument{
 		{Index: 1, Path: "/home/ann/a.txt"}, {Index: 2, Path: "/home/ann/b c", Link: true},
 	}}
-	got, err := translate(r)
+	got, err := translate(r, "")
 	want := []string{"-x", application.Inside("/home/ann/a.txt"), application.Link(application.Inside("/home/ann/b c"))}
 	if err != nil || !slices.Equal(got, want) || r.Arguments[1] != "a.txt" {
 		t.Errorf("got %q, %v", got, err)
 	}
 	for _, index := range []int{-1, 3} {
-		if _, err := translate(application.Request{Arguments: r.Arguments, Files: []application.Argument{{Index: index, Path: "/a"}}}); err == nil {
+		if _, err := translate(application.Request{Arguments: r.Arguments, Files: []application.Argument{{Index: index, Path: "/a"}}}, ""); err == nil {
 			t.Errorf("accepted the position %d", index)
 		}
 	}

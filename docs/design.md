@@ -142,6 +142,17 @@ Without the permission `terminal`, a program that is started in a terminal can o
 - If the output goes elsewhere, such as to a pager, there is no terminal, and the keys are left to the other program. Input from a file or another program is always passed on.
 - **Still possible:** whatever a program writes reaches the user's terminal, also without the permission. Terminals obey some of it, such as changing the title or the clipboard, and may answer requests, for example to read the clipboard. The settings of the terminal decide about that.
 
+## The current folder
+
+With the permission `folder.current`, a program gets the folder in which it is started, with everything in it, for that start only. It starts there. Without the permission, it starts in its own home and does not see the folder.
+
+- **The path is the real one**, unlike that of picked files, so that build folders and messages are right on both sides. The program learns the user's name from it, but sees nothing beside the folder.
+- **Refused:** the home and what contains it, hidden folders directly in the home such as `~/.ssh` and `~/.config`, folders of the system, those at the top such as `/tmp`, those of other users, and anything in `.git`. The program does not start then.
+- **`.git` is read-only.** Hooks and configuration alone would not be enough, although they are what names programs for the user's own Git to run: a new file `.git/commondir` leads to another configuration, and an entry in the index makes `git status` look into a second repository with its own. Both were tried. The same holds if `.git` is a file, as in a worktree, and a link is refused.
+- With `git.write` the program can commit, and so also make the user's own Git run something without isolation. Only trusted programs should have it.
+- **Still possible without `git.write`:** a program can create a repository where there was none, also in a subfolder, and replace the `.git` files of submodules. Git obeys the configuration there as soon as the user runs it in that place, or for submodules already in the project itself. If a program is started in a subfolder of a repository, it does not see the repository, and Git does not work there.
+- A folder in `folders` that contains the project is lent as a whole, with a writable `.git`.
+
 ## Hostile input
 
 Everything that reads what an application says can be attacked through it. These parts matter most: the filter for the message bus and the portal run with all rights of the user, and the daemon with those of root.
@@ -180,7 +191,7 @@ The policy of the machine sets the limit, and each person decides within it. Ans
 
 | Without a question | Ask on first use | Not working yet |
 |---|---|---|
-| `network.client`, `network.server`, `network.interfaces`, `audio.playback`, `gpu.graphics`, `gpu.compute`, `x11`, `sandbox.inner`, `links.open`, `terminal` | `microphone`, `camera`, `screen.capture` | `location`, `npu` |
+| `network.client`, `network.server`, `network.interfaces`, `audio.playback`, `gpu.graphics`, `gpu.compute`, `x11`, `sandbox.inner`, `links.open`, `terminal`, `folder.current`, `git.write` | `microphone`, `camera`, `screen.capture` | `location`, `npu` |
 
 Sharing the screen asks every time, because someone has to choose what to share.
 

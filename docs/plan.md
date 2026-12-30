@@ -70,7 +70,7 @@ Programs like Claude Code, which read and change a project and run commands ther
 Parts, each with its own tests:
 
 1. **Done:** a terminal, with the new permission `terminal`: input, size, keys such as Ctrl+C, and stopping. The program gets a terminal of its own, never that of the user, into which it could type. The VM test `application` covers it. It has not had its trial on a real machine yet.
-2. The current folder, lent for one start only. The home itself, what contains it, and folders with settings or secrets are to be refused. Git's hooks and configuration are to stay read-only, because the user's own Git runs what they say.
+2. **Done:** the current folder, lent for one start only, with the new permission `folder.current`. The home itself, what contains it, and folders with settings or secrets are refused. Decided by the user on 2026-12-30: the folder has its real path inside, and all of `.git` is read-only unless the application has `git.write`, because protecting only hooks and configuration can be bypassed. `design.md` has the reasons and what is still possible. The VM test `application` covers it. It has not had its trial on a real machine yet.
 3. Tools from the configuration and the development shell.
 4. The proxy with its list and its questions.
 5. Claude Code every day: signing in, its settings, and a trial on a real machine.

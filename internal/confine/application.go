@@ -77,7 +77,11 @@ func (s Spec) keepFiles() {
 func (s Spec) showLent(root string) error {
 	for i, lent := range s.Lent {
 		mount := mounts.Received(os.NewFile(uintptr(s.firstLent()+i), "lent"))
-		err := mounts.Lent{Mount: mount, Directory: lent.Directory}.Show(root + lent.Path)
+		file, place := mounts.Lent{Mount: mount, Directory: lent.Directory}, mounts.Lent.Show
+		if lent.Covers {
+			place = mounts.Lent.Cover
+		}
+		err := place(file, root+lent.Path)
 		if err := errors.Join(err, mount.Close()); err != nil {
 			return err
 		}

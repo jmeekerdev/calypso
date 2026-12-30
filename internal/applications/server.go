@@ -162,8 +162,8 @@ func (s *Server) answer(socket *net.UnixConn, client peer.Peer) error {
 		return connection.Send(application.Shared{Error: err.Error()})
 	case request.Share != nil:
 		return connection.Send(s.share(user, *request.Share, client.Process, files))
-	case err == nil && len(files) != application.Streams+len(request.Files):
-		err = errors.New("there must be files for input, output, errors and each file among the arguments")
+	case err == nil && len(files) != application.Streams+len(request.Files)+request.Folder.Count():
+		err = errors.New("there must be files for input, output, errors and each file among the arguments, and the current folder")
 	}
 	if err != nil {
 		return connection.Send(application.Started{Error: err.Error()})
@@ -173,7 +173,8 @@ func (s *Server) answer(socket *net.UnixConn, client peer.Peer) error {
 		return connection.Send(application.Started{Error: err.Error()})
 	}
 	defer s.leave(user.Name)
-	a.starter, a.input, a.output, a.errors, a.named = client, files[0], files[1], files[2], files[application.Streams:]
+	a.starter = client
+	a.take(files)
 	return s.run(socket, a)
 }
 
@@ -193,11 +194,15 @@ func (s *Server) choose(user accounts.User, r application.Request) (start, error
 	}
 	asksToRecord := given.asks(p, policy.Microphone)
 	p.Permissions = given.granted(p)
-	if r.Arguments, err = translate(r); err != nil {
+	folder, err := current(user, p, r.Folder)
+	if err != nil {
+		return start{}, err
+	}
+	if r.Arguments, err = translate(r, folder); err != nil {
 		return start{}, err
 	}
 	name, err := s.enter(user.Name, p.Name)
-	return start{name: name, user: user, application: p, request: r, remembered: withFolders(given[p.Name].Files, user, p), asksToRecord: asksToRecord, soundServer: m.SoundServer, shared: m.Shared}, err
+	return start{name: name, user: user, application: p, request: r, folder: folder, remembered: withFolders(given[p.Name].Files, user, p), asksToRecord: asksToRecord, soundServer: m.SoundServer, shared: m.Shared}, err
 }
 
 // identify accepts only people in their own sessions, and so neither services nor other applications.
@@ -271,6 +276,7 @@ type start struct {
 	user           accounts.User
 	application    policy.Application  // With only those permissions that it has now.
 	request        application.Request // With arguments that are right inside.
+	folder         string              // The current one, if the application gets it.
 	remembered     []string
 	asksToRecord   bool
 	soundServer    policy.Program
@@ -279,6 +285,7 @@ type start struct {
 	input          *os.File // Only for those that may read it.
 	output, errors *os.File
 	named          []*os.File // For each file in the request.
+	current        []*os.File // The current folder and what is protected in it.
 }
 
 func (s *Server) run(socket *net.UnixConn, a start) error {
@@ -345,7 +352,7 @@ func (s *Server) launch(connection application.Connection, a start) (*instance, 
 	// It can ask for files as soon as it runs.
 	forget := s.register(a.starter.PID, i)
 	defer close(i.ready)
-	at := places{id: id, data: data, runtime: memory, soundServer: a.soundServer, shared: a.shared}
+	at := places{id: id, data: data, runtime: memory, soundServer: a.soundServer, shared: a.shared, folder: a.folder}
 	end, err := s.launchAt(connection, i, at)
 	if err != nil {
 		forget()
@@ -360,6 +367,11 @@ func (s *Server) launch(connection application.Connection, a start) (*instance, 
 // launchAt also offers the helpers that the application may need.
 func (s *Server) launchAt(connection application.Connection, i *instance, at places) (release func() error, err error) {
 	a := i.start
+	current, err := s.lendCurrent(i.borrower, a)
+	defer current.close()
+	if err != nil {
+		return nil, err
+	}
 	sockets, err := newSockets(filepath.Join(s.runtime.dir, a.name), at.id)
 	if err != nil {
 		return nil, err
@@ -376,6 +388,7 @@ func (s *Server) launchAt(connection application.Connection, i *instance, at pla
 	}
 	started.Spec = spec(a.application, a.request, at)
 	files.addTo(&started)
+	current.addCurrent(&started)
 	stopHelpers, err := s.serveHelpers(a, helpers(a.application, started.Spec, at), at)
 	if err != nil {
 		return nil, errors.Join(err, sockets.remove())

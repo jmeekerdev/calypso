@@ -2,6 +2,7 @@ package applications
 
 import (
 	"encoding/json"
+	"errors"
 	"net"
 	"os"
 	"path/filepath"
@@ -23,19 +24,21 @@ import (
 // strangeServer knows ann, who has one application. It cannot start anything.
 func strangeServer(t testing.TB, dir string) *Server {
 	t.Helper()
-	pack := filepath.Join(dir, "package")
-	if err := os.MkdirAll(filepath.Join(pack, programs), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(pack, programs, "notes"), nil, 0o700); err != nil {
-		t.Fatal(err)
+	pack, second := filepath.Join(dir, "package"), filepath.Join(dir, "second")
+	for _, program := range []string{filepath.Join(pack, programs, "notes"), filepath.Join(second, programs, "agent")} {
+		if err := errors.Join(os.MkdirAll(filepath.Dir(program), 0o700), os.WriteFile(program, nil, 0o700)); err != nil {
+			t.Fatal(err)
+		}
 	}
 	notes := policy.Application{Name: "notes", Package: pack, Permissions: []policy.Permission{policy.Camera, policy.NetworkClient}}
+	agent := policy.Application{Name: "agent", Package: second, Permissions: []policy.Permission{policy.CurrentFolder}}
 	s := &Server{
-		Policy: func() (policy.Policy, error) { return policy.Policy{Applications: []policy.Application{notes}}, nil },
+		Policy: func() (policy.Policy, error) {
+			return policy.Policy{Applications: []policy.Application{notes, agent}}, nil
+		},
 		UserOf: func(int) (uint32, error) { return uint32(os.Getuid()), nil },
 		Account: func(uid uint32) (accounts.User, error) {
-			return accounts.User{Name: "ann", UID: uid, Shell: "/bin/sh"}, nil
+			return accounts.User{Name: "ann", UID: uid, Home: dir, Shell: "/bin/sh"}, nil
 		},
 		count: map[string]int{}, instances: map[int]*instance{}, Log: t.Logf,
 	}
@@ -50,6 +53,7 @@ var requests = []application.Request{
 	{Program: "notes", Arguments: []string{"x"}, Environment: []string{"LANG=C"}, Files: []application.Argument{{Index: 0, Path: "/a", Link: true}}},
 	{Program: "../notes"},
 	{Program: "notes", Terminal: &terminal.Streams{Input: true, Size: terminal.Size{Rows: 1}}},
+	{Program: "agent", Folder: &application.Folder{Path: "/srv/notes", Git: true}},
 	{Manage: &application.Manage{}},
 	{Manage: &application.Manage{Change: &application.Change{Application: "notes", Permission: policy.Camera, Answer: application.Allowed}}},
 	{Manage: &application.Manage{Change: &application.Change{Application: "notes", File: "/a", Answer: application.Revoked}}},
@@ -63,7 +67,7 @@ func FuzzRequests(f *testing.F) {
 		if err != nil {
 			f.Fatal(err)
 		}
-		f.Add(data, uint8(application.Streams+len(r.Files)))
+		f.Add(data, uint8(application.Streams+len(r.Files)+r.Folder.Count()))
 	}
 	null, err := os.Open(os.DevNull)
 	if err != nil {
@@ -104,7 +108,7 @@ func checkServing(t *testing.T, s *Server, socket *net.UnixConn) {
 
 // checkArguments makes sure that files are named only where applications have them.
 func checkArguments(t *testing.T, r application.Request) {
-	arguments, err := translate(r)
+	arguments, err := translate(r, "")
 	if err != nil {
 		return
 	}

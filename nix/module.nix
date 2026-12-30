@@ -25,6 +25,8 @@ let
     "npu"
     "links.open"
     "terminal"
+    "folder.current"
+    "git.write"
   ];
 
   application = types.submodule {
@@ -251,6 +253,10 @@ in
           "network.server"
         ];
       message = "The isolated application ${name} has network.interfaces, which needs network.client or network.server.";
+    }) cfg.applications
+    ++ lib.mapAttrsToList (name: app: {
+      assertion = has app [ "git.write" ] -> has app [ "folder.current" ];
+      message = "The isolated application ${name} has git.write, which needs folder.current.";
     }) cfg.applications
     ++ lib.mapAttrsToList (name: app: {
       assertion = !lib.elem "${app.package}" installed;

@@ -32,6 +32,18 @@ let
       bashOptions = [ ];
       text = builtins.readFile ./console.sh;
     };
+  # Uses the folder in which it is started.
+  agent =
+    name:
+    pkgs.writeShellApplication {
+      inherit name;
+      runtimeInputs = [
+        pkgs.coreutils
+        pkgs.git
+      ];
+      bashOptions = [ ];
+      text = builtins.readFile ./folder.sh;
+    };
   typist = pkgs.writeShellScriptBin "typist" "exec ${lib.getExe pkgs.python3} ${./typist.py} \"$@\"";
 
   webServerCommand = "${lib.getExe pkgs.python3} -m http.server --bind 0.0.0.0 --directory /var/empty";
@@ -89,6 +101,18 @@ in
         package = console "console-permitted";
         permissions = [ "terminal" ];
       };
+      agent.package = agent "agent";
+      agent-permitted = {
+        package = agent "agent-permitted";
+        permissions = [ "folder.current" ];
+      };
+      agent-git = {
+        package = agent "agent-git";
+        permissions = [
+          "folder.current"
+          "git.write"
+        ];
+      };
       probe-bob = {
         package = probe "probe-bob";
         users = [ "bob" ];
@@ -98,6 +122,7 @@ in
     environment.systemPackages = [
       browser
       typist
+      pkgs.git
       pkgs.nftables
     ];
     time.timeZone = "America/Denver";
@@ -127,6 +152,7 @@ in
       serviceConfig.ExecStart = "${pkgs.iproute2}/bin/ip netns exec elsewhere ${webServerCommand} 8080";
     };
     systemd.tmpfiles.rules = [
+      "d /srv/others 0755 root root -"
       "f /srv/secret 0644 root root - secret"
       "d /home/alice/shared 0700 alice users -"
       "f /home/alice/shared/old 0600 alice users - old"
