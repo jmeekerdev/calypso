@@ -58,7 +58,7 @@ Also done: fuzzing the message bus filter, the protocols, the portal and the req
 
 With that, nothing of step 5 is left but the two trials.
 
-## 6. Agents in a terminal
+## 6. Agents in a terminal (done)
 
 Programs like Claude Code, which read and change a project and run commands there. Decided by the user on 2026-12-29:
 
@@ -70,7 +70,7 @@ Programs like Claude Code, which read and change a project and run commands ther
 Parts, each with its own tests:
 
 1. **Done:** a terminal, with the new permission `terminal`: input, size, keys such as Ctrl+C, and stopping. The program gets a terminal of its own, never that of the user, into which it could type. The VM test `application` covers it.
-2. **Done:** the current folder, lent for one start only, with the new permission `folder.current`. The home itself, what contains it, and folders with settings or secrets are refused. Decided by the user on 2026-12-30: the folder has its real path inside, and all of `.git` is read-only unless the application has `git.write`, because protecting only hooks and configuration can be bypassed. `design.md` has the reasons and what is still possible. The VM test `application` covers it. It has not had its trial on a real machine yet.
+2. **Done:** the current folder, lent for one start only, with the new permission `folder.current`. The home itself, what contains it, and folders with settings or secrets are refused. Decided by the user on 2026-12-30: the folder has its real path inside, and all of `.git` is read-only unless the application has `git.write`, because protecting only hooks and configuration can be bypassed. `design.md` has the reasons and what is still possible. The VM test `application` covers it.
 3. **Done:** tools from the option `tools`, and with the new permission `tools.develop` those of the `nix develop` shell in which the agent is started, with the variables that the shell defines. The VM test `application` covers it with a real `nix develop`.
 4. **Done:** the proxy with its list and its questions, with the new permission `network.hosts` and the option `hosts`. Decided by the user on 2026-12-30: the dialog offers no, until it ends, and always. What is always allowed counts for the application in every folder. Hosts in the local network need the configuration. The VM test `application` covers it with a stand-in for the dialog, and the real one is `Host.qml` in quickAdapt.
 5. Claude Code every day. `docs/claude-code.md` has the configuration.
@@ -78,7 +78,7 @@ Parts, each with its own tests:
    - **Done:** the real Claude Code 2.1.358, tried by hand in a VM with a stand-in for its server: questions about hosts, the user's instructions, a status line, commands, and commits. The kernel refused none of its system calls. This is not part of the checks, because its license is not free and it changes often.
    - **Done:** sessions in quickAdapt's bar, through a socket that only takes events. The window is known by `calypso-run`, which passes the connection on.
    - **Done:** on the user's machine on 2026-12-30: a session of the isolated Claude Code, signing in, the questions about hosts, and running the tests of Calypso with the tools of its `nix develop` shell. Two packages fail in there, as they should: `internal/firewall` needs namespaces, and a test of `internal/proxy` lists the network cards.
-   - **Open:** on a real machine, a commit, and the session in quickAdapt's bar.
+   - **Done:** also on the user's machine: a commit with the user's name, and the session in quickAdapt's bar. Plugins of the claude.ai account asked for seven hosts, until two settings turned them off.
 
    Decided by the user on 2026-12-30: files are read-only and named in the configuration, Claude Code has a sign-in of its own, and quickAdapt shows isolated sessions.
 

@@ -61,8 +61,13 @@ It works without them. Claude Code names more hosts in its [documentation](https
 ## Settings
 
 - Files in `readable` are the user's own, and Claude Code cannot change them. An editor often replaces a file instead of writing to it, and then the new one arrives with the next start.
-- `.claude/settings.json` can be in `readable`, too. Claude Code then cannot save settings, such as with `/config`. Commands in it, such as those of hooks and the status line, run inside: they need their programs in `tools`, and paths like `~/.claude/statusline-command.sh`, because the home inside is `/home/user`. Such scripts must be in `readable` as well.
+- It has a `settings.json` of its own, which `/config` changes. The usual one can be in `readable` instead, if there is none inside yet, but then Claude Code cannot save settings. Commands in it, such as those of hooks and the status line, run inside: they need their programs in `tools`, and paths like `~/.claude/statusline-command.sh`, because the home inside is `/home/user`. Such scripts must be in `readable` as well.
 - If Claude Code already has a file of its own at the same place inside, that one stays, and the log of `calypsod` says so.
+- After signing in, it also loads the plugins and connectors of the claude.ai account, and Calypso asks about the host of each of their servers. Two settings keep them out. Type this once in the isolated session, and start it again:
+
+  ```
+  ! f=~/.claude/settings.json; jq '. + {syncClaudeAiPlugins: false, disableClaudeAiConnectors: true}' $f >$f.new && mv $f.new $f
+  ```
 - Do not lend all of `~/.claude` with `folders`. An agent could add a hook there, which the usual Claude Code would run without isolation.
 
 ## quickAdapt
@@ -74,4 +79,12 @@ sockets = [ "quickadapt/claude.sock" ];
 tools = [ config.programs.quickadapt.package ]; # and those above
 ```
 
-The hooks in `settings.json` must run `quickadaptd claude-hook` without a full path. `quickadapt-claude-hooks quickadaptd` changes them to that. Never add `quickadapt/daemon.sock`: it tells the titles of all windows, and takes commands for the browser and the machine.
+Then type this once in the isolated session, and start it again. It adds the hooks to the settings inside, and leaves the usual ones alone:
+
+```
+! quickadapt-claude-hooks quickadaptd
+```
+
+If the usual `settings.json` is in `readable` instead, run the same command outside, because its hooks must name `quickadaptd` without a path. Without hooks, the bar shows only a terminal.
+
+Never add `quickadapt/daemon.sock`: it tells the titles of all windows, and takes commands for the browser and the machine.
