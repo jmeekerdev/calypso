@@ -1,0 +1,4 @@
+[D-BUS Service]
+Name=org.example.Python
+Exec=/usr/bin/python-online /usr/share/python-online/wait.py bus
+SystemdService=python-online.service

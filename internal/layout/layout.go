@@ -30,6 +30,9 @@ const AccountsFile = "/etc/passwd"
 // PolicyFile says which applications are isolated. Changes count from the next start of an application.
 var PolicyFile = "/etc/" + brand.Name + "/policy.json"
 
+// ConfigDir has a file for each isolated application, from which calypso-setup creates the policy.
+var ConfigDir = "/etc/" + brand.Name + "/applications"
+
 // What belongs to the daemon. Only root can enter the directories.
 var (
 	RuntimeDir = "/run/" + brand.Name

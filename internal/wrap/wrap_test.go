@@ -28,7 +28,7 @@ func sample(t *testing.T, files map[string]string) Package {
 func TestNothingLeadsToTheOriginalPrograms(t *testing.T) {
 	p := sample(t, map[string]string{
 		"bin/notes": "", "bin/.notes-wrapped": "", "libexec/search": "", "share/icons/notes.svg": "", "lib/systemd/user/notes.service": "",
-		"share/applications/notes.desktop":         "[Desktop Entry]\nName=Notes\nTryExec=notes\nExec=\"@/bin/notes\" --new %U\n[Desktop Action x]\nExec=notes\n",
+		"share/applications/notes.desktop":         "[Desktop Entry]\nName=Notes\nTryExec=notes\nExec=\"@/bin/notes\" --new %U\n[Desktop Action x]\nExec=@/libexec/notes\n",
 		"share/applications/mimeinfo.cache":        "",
 		"share/dbus-1/services/org.Notes.service":  "[D-BUS Service]\nExec=@/bin/notes --service\nSystemdService=notes.service",
 		"share/dbus-1/services/org.Search.service": "[D-BUS Service]\nExec=@/libexec/search\n",
@@ -59,7 +59,7 @@ func TestNothingLeadsToTheOriginalPrograms(t *testing.T) {
 }
 
 func TestMenuEntriesThatAvoidTheStarterAreRefused(t *testing.T) {
-	for _, command := range []string{"env A=1 notes", "/bin/sh", "@/libexec/notes", "other", "", "notes ~/.secret", "notes file:x"} {
+	for _, command := range []string{"env A=1 notes", "/bin/sh", "@/../notes", "@/libexec/search", "other", "", "notes ~/.secret", "notes file:x"} {
 		p := sample(t, map[string]string{"bin/notes": "", "share/applications/notes.desktop": "Exec=" + command + "\n"})
 		if err := p.Create(); err == nil {
 			t.Errorf("accepted %q", command)

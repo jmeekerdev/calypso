@@ -23,23 +23,24 @@ with subtest("tools and permissions add packages"):
     assert int(second["certificates"]) > 50, second
 
 with subtest("without knowing the packages, nothing starts"):
-    assert "the package not-installed is not installed" in in_session("missing")
+    assert "the package not-installed is not installed" in in_session("tree")
     description = machine.succeed("ls -d /var/lib/pacman/local/tree-*/desc").strip()
     machine.succeed(f"mv {description} /tmp/desc")
     assert "read which packages are installed" in in_session("python /home/alice/look.py")
     machine.succeed(f"mv /tmp/desc {description}")
 
 with subtest("what is installed later is hidden from the next start"):
-    machine.succeed("pacman -R --noconfirm tree")
+    machine.succeed("pacman -R --noconfirm tree && test ! -e /usr/local/bin/tree")
     assert "the package tree is not installed" in in_session("python-online /home/alice/look.py")
     expect(probe("python /home/alice/look.py"), end="yes")
 
-with subtest("applications with windows work"):
-    for program, name in {"gnome-calculator": "Calculator", "firefox": "Firefox"}.items():
-        machine.succeed(f"su - alice -c 'swaymsg exec {program}'")
+with subtest("applications with windows work from the menu"):
+    for program, name in {"org.gnome.Calculator": "Calculator", "firefox": "Firefox"}.items():
+        machine.succeed(f"su - alice -c 'swaymsg exec gtk-launch {program}'")
 
         def shown(_last: bool, name: str = name) -> bool:
             return any(name in (window["name"] or "") for window in tree())
 
         retry(shown, 60)
+    machine.fail("pgrep -u alice -f '^(/usr/lib/firefox/firefox|gnome-calculator|/usr/bin/gnome-calculator)'")
     machine.screenshot("windows")

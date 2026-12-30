@@ -97,12 +97,9 @@ Arch. Decided by the user on 2026-12-30, together with these:
 
 **Waiting for Arch:** its kernel was 7.3.11 on 2026-12-30, also in testing, and Calypso needs 7.4. The VM uses the kernel of nixpkgs until then.
 
-1. **Done:** the view of `/usr`, with the new policy field `packages`. The VM test `arch` starts Python, a calculator and Firefox on a real Arch, with a policy written by hand.
-2. A program that reads the configuration, and creates the policy and everything in `/usr/local`. A hook of pacman runs it after updates.
-   - D-Bus services outside `/usr/bin` need an entry in `/usr/local` that starts nothing, because the original would run without isolation.
-   - Entries in `/etc/xdg/autostart` and user services of systemd cannot be replaced in this way. It should at least warn about them.
-   - Files in `/usr/local` that are not ours must stay.
-3. A package: `PKGBUILD` with the files in `arch/`, and restarting the daemon after an update if no application is running.
+1. **Done:** the view of `/usr`, with the new policy field `packages`. The VM test `arch` starts Python, a calculator and Firefox on a real Arch, with a policy written by hand at first.
+2. **Done:** `calypso-setup` reads `/etc/calypso/applications/<name>.json`, and creates the policy and everything in `/usr/local`. A hook of pacman runs it after every change of packages. The VM test shows all ways in which a package can start, with and without it.
+3. A package: `PKGBUILD` with the files in `arch/`, and restarting the daemon after an update if no application is running. Removing the package should also remove what `calypso-setup` has created in `/usr/local`, because those links would lead nowhere.
 4. Sound, the portal and questions in the VM test. `quickadapt-dialog` has no package for Arch yet, and without a program for dialogs every question counts as refused.
 5. Programs in `/opt`, where many packages of the AUR are. They are not visible inside so far.
 

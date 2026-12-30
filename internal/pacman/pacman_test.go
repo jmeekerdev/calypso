@@ -87,3 +87,19 @@ func TestNothingIsShownWithoutTheTruth(t *testing.T) {
 		}
 	}
 }
+
+func TestPackagesTellWhatTheyHave(t *testing.T) {
+	all, err := pacman.Load(examples(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !all.Has("draw") || all.Has("driver") || !all.Provides("draw") || !all.Provides("driver") || all.Provides("unknown") {
+		t.Error("mixed up packages and what they stand for")
+	}
+	if got, want := all.Files("game"), strings.Fields("/etc/game /usr/bin/game /usr/share/game/levels/1 /usr/lib/game.so"); !slices.Equal(got, want) {
+		t.Errorf("got %q", got)
+	}
+	if got := all.Files("unknown"); got != nil {
+		t.Errorf("got %q", got)
+	}
+}

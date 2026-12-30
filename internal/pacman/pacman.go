@@ -19,12 +19,17 @@ const (
 	// base is on every machine. Packages do not say what they need of it.
 	base = "base"
 	// shared is the directory that has the files of all programs. Others are not shown anyway.
-	shared = "usr/"
+	shared = "/usr/"
 )
 
+// Packages are all that are installed.
+type Packages []*installed
+
 type installed struct {
-	name                     string
-	provides, depends, files []string
+	name              string
+	provides, depends []string
+	// files are full paths. Those of directories end with a slash.
+	files []string
 }
 
 // Hidden returns what programs of these packages cannot need, without what is in a directory that is hidden itself.
@@ -33,7 +38,7 @@ func Hidden(database string, packages, optional []string) ([]string, error) {
 	if len(packages) == 0 {
 		return nil, errors.New("there is no package whose files could be shown")
 	}
-	all, err := load(database)
+	all, err := Load(database)
 	if err != nil {
 		return nil, fmt.Errorf("read which packages are installed: %w", err)
 	}
@@ -50,22 +55,30 @@ func Hidden(database string, packages, optional []string) ([]string, error) {
 		if needed[p] {
 			list = shown
 		}
-		for _, file := range p.files {
-			// The directories above are listed, too, but nothing should depend on it.
-			for ; file != "." && !list[file]; file = path.Dir(file) {
-				list[file] = true
-			}
-		}
+		p.addShared(list)
 	}
 	maps.DeleteFunc(others, func(file string, _ bool) bool { return shown[file] })
 	var hidden []string
 	for file := range others {
 		if !others[path.Dir(file)] {
-			hidden = append(hidden, "/"+file)
+			hidden = append(hidden, file)
 		}
 	}
 	slices.Sort(hidden)
 	return hidden, nil
+}
+
+// addShared adds the files in the shared directory, and all directories above them.
+func (p *installed) addShared(list map[string]bool) {
+	for _, file := range p.files {
+		if !strings.HasPrefix(file, shared) {
+			continue
+		}
+		// The directories are in the database, too, but nothing should depend on it.
+		for file = path.Clean(file); file != "/" && !list[file]; file = path.Dir(file) {
+			list[file] = true
+		}
+	}
 }
 
 // providers finds packages by their own names, and by the others that they stand for.
@@ -104,12 +117,36 @@ func withoutVersion(name string) string {
 	return name
 }
 
-func load(database string) ([]*installed, error) {
+// Has reports whether a package with exactly this name is installed.
+func (all Packages) Has(name string) bool {
+	return slices.ContainsFunc(all, func(p *installed) bool { return p.name == name })
+}
+
+// Provides also accepts another package that stands for this one.
+func (all Packages) Provides(name string) bool { return len(providers(all)[name]) > 0 }
+
+// Files lists those of a package with their full paths, without directories.
+func (all Packages) Files(name string) (found []string) {
+	for _, p := range all {
+		if p.name != name {
+			continue
+		}
+		for _, file := range p.files {
+			if !strings.HasSuffix(file, "/") {
+				found = append(found, file)
+			}
+		}
+	}
+	return found
+}
+
+// Load reads what is installed.
+func Load(database string) (Packages, error) {
 	entries, err := os.ReadDir(database)
 	if err != nil {
 		return nil, err
 	}
-	var all []*installed
+	var all Packages
 	for _, entry := range entries {
 		if !entry.IsDir() {
 			continue
@@ -140,9 +177,7 @@ func read(directory string) (*installed, error) {
 		if !filepath.IsLocal(file) || path.Clean(file) != strings.TrimSuffix(file, "/") {
 			return nil, fmt.Errorf("the package %s has a file at %q", p.name, file)
 		}
-		if strings.HasPrefix(file, shared) {
-			p.files = append(p.files, path.Clean(file))
-		}
+		p.files = append(p.files, "/"+file)
 	}
 	return p, nil
 }

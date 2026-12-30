@@ -22,5 +22,7 @@ pkgs.testers.runNixOSTest {
     "machine = create_machine(${builtins.toJSON (image.start { share = files; })}, name=\"machine\")\n"
     + builtins.readFile ./arch/start.py
     + builtins.readFile ./desktop.py
-    + builtins.readFile ./arch/packages.py;
+    + builtins.readFile ./arch/setup.py
+    + builtins.readFile ./arch/packages.py
+    + builtins.readFile ./arch/cleanup.py;
 }

@@ -92,7 +92,7 @@ func (p Package) copyEntries(directory, extension string, names []string, skip b
 		if err != nil {
 			return err
 		}
-		changed, err := p.redirect(string(data), names)
+		changed, err := p.Redirect(string(data), names)
 		if skip && errors.Is(err, errOutside) {
 			p.Log("left out %s: %v", entry.Name(), err)
 			continue
@@ -108,8 +108,8 @@ func (p Package) copyEntries(directory, extension string, names []string, skip b
 	return nil
 }
 
-// redirect makes all commands of a file start the new package.
-func (p Package) redirect(content string, names []string) (string, error) {
+// Redirect makes all commands of a file start the programs of the new package that have these names.
+func (p Package) Redirect(content string, names []string) (string, error) {
 	var changed strings.Builder
 	for line := range strings.Lines(content) {
 		key, value, _ := strings.Cut(line, "=")
@@ -134,7 +134,8 @@ func (p Package) command(value string, names []string) (string, error) {
 		program, rest, _ = strings.Cut(quoted, `"`)
 	}
 	name := filepath.Base(program)
-	if program != name && program != filepath.Join(p.Original, programs, name) || !slices.Contains(names, name) {
+	// Some entries start the program behind the one in bin, such as /usr/lib/firefox/firefox.
+	if program != name && !strings.HasPrefix(filepath.Clean(program), p.Original+"/") || !slices.Contains(names, name) {
 		return "", fmt.Errorf("%q %w", program, errOutside)
 	}
 	for word := range strings.FieldsSeq(rest) {

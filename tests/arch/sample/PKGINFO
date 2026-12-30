@@ -1,0 +1,9 @@
+pkgname = python-online
+pkgver = 1-1
+pkgdesc = Python under another name, with everything that can start a program
+url = https://example.org
+builddate = 1767052800
+packager = nobody
+size = 0
+arch = any
+depend = python

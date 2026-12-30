@@ -217,7 +217,7 @@ programs.calypso = {
 - An update restarts the daemon only if no application is running, because that would end them all. Otherwise the switch says so, and `sudo systemctl restart calypso-update` does it later. Until then, a policy with new options starts nothing.
 - The message bus starts `calypso-portal` as a user service with the first call. Without a program for dialogs, every question counts as refused.
 - With PipeWire, the module adds the rules to WirePlumber, and refuses to build without that. They take effect once WirePlumber starts again, such as with the next login.
-- D-Bus services that start something outside `bin` are left out, because they would not be isolated. A menu entry like that stops the build.
+- D-Bus services that start something outside `bin` are left out, because they would not be isolated. A menu entry like that stops the build. A program elsewhere in the package counts as the one in `bin` with the same name.
 - The build also stops if the package is in `environment.systemPackages` as well, or if the kernel is older than 7.4. A second copy in a user's own packages goes unnoticed.
 - X11 needs parts of a later step, and only Firefox has tried `sandbox.inner`. Files and links need no permission, because the user decides each time. With `links.open`, web links open at once.
 
@@ -232,7 +232,23 @@ All programs share `/usr` there. The policy names the packages of an application
 - **Optional dependencies are hidden**, unless the policy names them.
 - **While packages change**, a running application keeps the files that it has used, and sees new ones otherwise, also those of new packages. It should be started again after an update, as without isolation.
 
-`docs/plan.md` has what is still missing.
+**The configuration** is one file for each application, such as `/etc/calypso/applications/firefox.json`:
+
+```json
+{ "package": "firefox", "permissions": ["network.client", "sandbox.inner"], "folders": ["Downloads"] }
+```
+
+The options are those of the NixOS module. `package` and `tools` are names of packages, and `tools.develop` does not work. `sudo calypso-setup` brings changes into effect, and pacman runs it after every change of packages, so an application can be configured before it is installed.
+
+- **It never changes files of pacman.** Starters, menu entries and D-Bus services go to `/usr/local`, where the desktop looks first. Its files are recognized by their first line or target. Files of others stay, and it reports them, because the application may then run without isolation.
+- **What it cannot lead to the starter starts nothing anymore:** D-Bus services with a program outside `bin`, menu entries with other commands, and all user services of systemd in the package. It says so once.
+- **Entries in `/etc/xdg/autostart`** have no place that comes first for everyone. It only warns about them each time.
+- **A mistake in any file changes nothing.** Everything stays as it was before.
+- **If another program than WirePlumber manages sound**, applications with sound do not start, because nothing would keep them from recording.
+- **With `users`**, everyone else cannot start the application at all, because `/usr/local` is the same for all.
+- **Only files of the package itself are replaced.** Another package with a menu entry for `/usr/bin/firefox` would start it without isolation.
+
+New D-Bus and systemd services take effect with the next login. `docs/plan.md` has what is still missing.
 
 ## Permissions
 

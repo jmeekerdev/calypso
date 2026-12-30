@@ -1,0 +1,11 @@
+[Trigger]
+Operation = Install
+Operation = Upgrade
+Operation = Remove
+Type = Package
+Target = *
+
+[Action]
+Description = Isolating applications with Calypso...
+When = PostTransaction
+Exec = /usr/bin/calypso-setup

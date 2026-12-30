@@ -1,0 +1,1 @@
+{ "package": "firefox", "permissions": ["network.client", "sandbox.inner"] }

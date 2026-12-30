@@ -1,0 +1,4 @@
+[Desktop Entry]
+Type=Application
+Name=Python online
+Exec=/usr/bin/python-online /usr/share/python-online/wait.py

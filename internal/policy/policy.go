@@ -82,7 +82,7 @@ func Load(path string) (Policy, error) {
 	var p Policy
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.DisallowUnknownFields()
-	if err := errors.Join(decoder.Decode(&p), p.check()); err != nil {
+	if err := errors.Join(decoder.Decode(&p), p.Check()); err != nil {
 		return Policy{}, fmt.Errorf("%s: %w", path, err)
 	}
 	return p, nil
@@ -91,7 +91,8 @@ func Load(path string) (Policy, error) {
 // safeName can be part of a path, of a control group and of a name on the message bus.
 var safeName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
 
-func (p Policy) check() error {
+// Check finds mistakes in any part of the policy.
+func (p Policy) Check() error {
 	if relative(p.SoundServer.Path) || relative(p.SoundServer.Closure) || relative(p.Shared) || relative(p.NixStore) {
 		return errors.New("the sound server, what is shared or Nix is not a full path")
 	}

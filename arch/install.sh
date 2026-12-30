@@ -5,9 +5,10 @@ programs=$1
 target=$2
 source=$(dirname "$(readlink -f "$0")")
 
-install -D -t "$target/usr/bin" "$programs"/calypso{d,-run,-portal}
+install -D -t "$target/usr/bin" "$programs"/calypso{d,-run,-portal,-setup}
 install -D -m 0644 -t "$target/usr/lib/systemd/system" "$source/calypsod.service"
 install -D -m 0644 -t "$target/usr/lib/systemd/user" "$source/calypso-portal.service"
 install -D -m 0644 -t "$target/usr/share/dbus-1/services" "$source/local.calypso.Portal.service"
 install -D -m 0644 -t "$target/usr/share/wireplumber/wireplumber.conf.d" "$source/../rules/isolated.conf"
 install -D -m 0644 -t "$target/usr/share/wireplumber/scripts/client" "$source/../rules/isolated-access.lua"
+install -D -m 0644 -t "$target/usr/share/libalpm/hooks" "$source/calypso.hook"

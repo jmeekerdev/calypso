@@ -15,6 +15,7 @@ buildGoModule {
     "cmd/calypso-portal"
     "cmd/calypsod"
     "cmd/calypso-run"
+    "cmd/calypso-setup"
     "cmd/calypso-wrap"
   ];
   env.CGO_ENABLED = 0;

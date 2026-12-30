@@ -1,0 +1,5 @@
+{
+  "package": "python-online",
+  "permissions": ["network.client", "gpu.graphics", "audio.playback"],
+  "tools": ["tree"]
+}
