@@ -32,7 +32,7 @@ with subtest("the tool tells what is missing"):
     assert "gnome-calculator-search-provider" in said, said
 
 with subtest("without isolation, a package can start in many ways"):
-    machine.succeed("mv /usr/share/libalpm/hooks/calypso.hook /tmp/")
+    machine.succeed("mv /usr/share/libalpm/hooks/calypso-setup.hook /tmp/")
     machine.succeed(f"pacman -U --noconfirm {PACKAGE}")
     new_login()
     in_session(f"{START} org.example.Python 0")
@@ -41,7 +41,7 @@ with subtest("without isolation, a package can start in many ways"):
     assert waiting("hidden") == [ALICE]
     in_session("gtk-launch python-online")
     assert waiting("") == [ALICE]
-    machine.succeed("pacman -R --noconfirm python-online && mv /tmp/calypso.hook /usr/share/libalpm/hooks/")
+    machine.succeed("pacman -R --noconfirm python-online && mv /tmp/calypso-setup.hook /usr/share/libalpm/hooks/")
 
 with subtest("pacman isolates a package as soon as it is installed"):
     said = machine.succeed(f"pacman -U --noconfirm {PACKAGE} 2>&1")

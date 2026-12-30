@@ -1,0 +1,7 @@
+# The hook of pacman does the same. This is for updates while applications were running.
+[Unit]
+Description=Restarts Calypso after an update, if no application is running
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/calypso/update /usr/bin/calypsod

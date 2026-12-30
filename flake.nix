@@ -26,7 +26,7 @@
           }
         )
         // {
-          arch = pkgs.callPackage ./tests/arch.nix { calypso = self.packages.${system}.default; };
+          arch = pkgs.callPackage ./tests/arch.nix { };
         };
 
       devShells.${system}.default = pkgs.mkShell {

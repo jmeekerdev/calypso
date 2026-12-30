@@ -5,6 +5,7 @@ package firewall
 
 import (
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"slices"
 	"sync"
@@ -40,6 +41,20 @@ func Protect(first, last uint32) (*Firewall, error) {
 		return nil, fmt.Errorf("add rules to the firewall: %w", err)
 	}
 	return f, nil
+}
+
+// RemoveUnused removes the rules that a daemon has left. Those of a running one stay.
+func RemoveUnused() error {
+	kernel, err := dial()
+	if err != nil {
+		return fmt.Errorf("open the firewall: %w", err)
+	}
+	err = kernel.send(message{kind: deleteTable, attributes: text(1, tableName)})
+	// The kernel does not let anyone but the daemon remove the rules while it runs.
+	if errors.Is(err, syscall.ENOENT) || errors.Is(err, syscall.EPERM) {
+		err = nil
+	}
+	return errors.Join(err, kernel.close())
 }
 
 // Allow lets an account reach servers on these TCP ports of the machine, and on no others.

@@ -1,0 +1,18 @@
+post_install() {
+  echo 'Calypso needs Linux 7.4 or newer. To start it: sudo systemctl enable --now calypsod'
+  echo 'Then describe your applications in /etc/calypso/applications, and run: sudo calypso-setup'
+}
+
+pre_remove() {
+  systemctl disable calypsod.service
+  # Applications that are running would lose everything that has not been saved.
+  if compgen -G '/sys/fs/cgroup/system.slice/calypsod.service/app-*' >/dev/null; then
+    echo 'Isolated applications are still running. Calypso ends with the next restart of the machine.'
+  else
+    systemctl stop calypsod.service
+    rm -f /run/calypso.sock
+  fi
+  # The rules of the firewall can go only after the daemon.
+  calypso-setup remove
+  echo 'Applications start without isolation from now on. Their data is still in /var/lib/calypso.'
+}

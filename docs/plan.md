@@ -99,7 +99,7 @@ Arch. Decided by the user on 2026-12-30, together with these:
 
 1. **Done:** the view of `/usr`, with the new policy field `packages`. The VM test `arch` starts Python, a calculator and Firefox on a real Arch, with a policy written by hand at first.
 2. **Done:** `calypso-setup` reads `/etc/calypso/applications/<name>.json`, and creates the policy and everything in `/usr/local`. A hook of pacman runs it after every change of packages. The VM test shows all ways in which a package can start, with and without it.
-3. A package: `PKGBUILD` with the files in `arch/`, and restarting the daemon after an update if no application is running. Removing the package should also remove what `calypso-setup` has created in `/usr/local`, because those links would lead nowhere.
+3. **Done:** `arch/PKGBUILD` builds the package `calypso-git` from the repository on GitHub, because there are no releases yet. The VM test builds it from the unchanged file, but with Go and `makepkg` of nixpkgs, then updates and removes it. It is not in the AUR, and nobody has built it on a real Arch so far.
 4. Sound, the portal and questions in the VM test. `quickadapt-dialog` has no package for Arch yet, and without a program for dialogs every question counts as refused.
 5. Programs in `/opt`, where many packages of the AUR are. They are not visible inside so far.
 

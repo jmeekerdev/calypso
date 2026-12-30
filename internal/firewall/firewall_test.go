@@ -214,3 +214,22 @@ func TestRulesOutliveTheDaemonUntilTheNextOne(t *testing.T) {
 		t.Error("two daemons have the same rules")
 	}
 }
+
+func TestOnlyRulesWithoutADaemonAreRemoved(t *testing.T) {
+	serveAll(t)
+	f := protect(t, self, self)
+	if err := RemoveUnused(); err != nil {
+		t.Errorf("with a daemon: %v", err)
+	}
+	expect(t, "tcp", closed, false)
+	if err := f.close(); err != nil {
+		t.Fatal(err)
+	}
+	// The second time, there are no rules anymore.
+	for range 2 {
+		if err := RemoveUnused(); err != nil {
+			t.Fatal(err)
+		}
+		expect(t, "tcp", closed, true)
+	}
+}

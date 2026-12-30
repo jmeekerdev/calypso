@@ -1,0 +1,33 @@
+# Build and install it with: makepkg -si
+pkgname=calypso-git
+pkgver=r0
+pkgrel=1
+pkgdesc='Isolates desktop applications, in the way that phones do'
+arch=('x86_64')
+url='https://github.com/jmeekerdev/calypso'
+license=('MIT')
+depends=('bash' 'dbus' 'findutils' 'systemd')
+makedepends=('git' 'go')
+optdepends=('wireplumber: applications with sound')
+provides=('calypso')
+conflicts=('calypso')
+# Go has its own information for debugging.
+options=('!debug')
+install=calypso.install
+source=("git+$url.git")
+sha256sums=('SKIP')
+
+pkgver() {
+  git -C calypso log -1 --format="r$(git -C calypso rev-list --count HEAD).%h" --abbrev=7
+}
+
+# There is no check(), because some tests depend on the kernel of the machine that builds.
+build() {
+  cd calypso
+  CGO_ENABLED=0 go build -trimpath -o bin/ ./cmd/calypso{d,-run,-portal,-setup}
+}
+
+package() {
+  bash calypso/arch/install.sh calypso/bin "$pkgdir"
+  install -D -m 0644 -t "$pkgdir/usr/share/licenses/$pkgname" calypso/LICENSE
+}

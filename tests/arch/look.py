@@ -19,7 +19,7 @@ print(f"uid={os.getuid()}")
 print(f"root={' '.join(sorted(os.listdir('/')))}")
 print(f"etc={' '.join(sorted(os.listdir('/etc')))}")
 print(f"menu={' '.join(sorted(os.listdir('/usr/share/applications')))}")
-for name in ["sh", "grep", "sway", "tree", "firefox", "backdoor"]:
+for name in ["sh", "grep", "sway", "tree", "firefox", "backdoor", "calypsod"]:
     print(f"program-{name}={'yes' if shutil.which(name) else 'no'}")
 print(f"library-hidden={reads('/usr/lib/libgtk-4.so.1')}")
 print(f"local={'yes' if os.path.lexists('/usr/local') else 'no'}")

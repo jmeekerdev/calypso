@@ -1,5 +1,7 @@
+#!/bin/bash
 # Brings a new version of the daemon into use, unless that would end applications. The first argument is that version.
 # With "tell" as the second one, it only says what is left to do.
+set -euo pipefail
 new=$1
 action=${2:-restart}
 

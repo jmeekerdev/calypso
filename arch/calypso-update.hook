@@ -1,0 +1,10 @@
+# It runs after calypso-setup.hook and those of systemd, because of its name.
+[Trigger]
+Operation = Upgrade
+Type = Path
+Target = usr/bin/calypsod
+
+[Action]
+Description = Restarting Calypso, if no application is running...
+When = PostTransaction
+Exec = /usr/lib/calypso/update /usr/bin/calypsod

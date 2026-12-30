@@ -248,7 +248,15 @@ The options are those of the NixOS module. `package` and `tools` are names of pa
 - **With `users`**, everyone else cannot start the application at all, because `/usr/local` is the same for all.
 - **Only files of the package itself are replaced.** Another package with a menu entry for `/usr/bin/firefox` would start it without isolation.
 
-New D-Bus and systemd services take effect with the next login. `docs/plan.md` has what is still missing.
+New D-Bus and systemd services take effect with the next login.
+
+**The package** is `calypso-git`, and `docs/arch.md` says how to install it.
+
+- **An update** restarts the daemon only if no application is running, as on NixOS. Otherwise pacman says what is left to do.
+- **Removing it** first runs `calypso-setup remove`, which takes back everything in `/usr/local` and the policy, because the links would lead nowhere. Applications then start without isolation. The configuration, the data and the answers stay.
+- **Applications that are running** survive the removal, and so do the daemon and its firewall rule until the machine restarts. Otherwise both end at once.
+
+`docs/plan.md` has what is still missing.
 
 ## Permissions
 

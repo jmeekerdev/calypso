@@ -300,3 +300,30 @@ func TestSoundNeedsTheRulesForWirePlumber(t *testing.T) {
 		t.Errorf("got %+v", p)
 	}
 }
+
+func TestRemovingLeavesOnlyFilesOfOthers(t *testing.T) {
+	m := newMachine(t)
+	m.configure("notes", `{ "package": "notes" }`)
+	m.write("usr/local/bin/other", "")
+	m.write("var/lib/calypso/data/1000/notes/note", "")
+	m.mustRun()
+	// The second time, there is nothing left to remove.
+	for range 2 {
+		if err := setup.Remove(m.root); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if found := m.local(); !slices.Equal(found, []string{filepath.Join(m.root, "usr/local/bin/other")}) {
+		t.Errorf("still there: %v", found)
+	}
+	for path, want := range map[string]bool{
+		"etc/calypso/policy.json":              false,
+		"var/lib/calypso/packages":             false,
+		"etc/calypso/applications/notes.json":  true,
+		"var/lib/calypso/data/1000/notes/note": true,
+	} {
+		if _, err := os.Lstat(filepath.Join(m.root, path)); (err == nil) != want {
+			t.Errorf("%s: %v, but it should exist: %t", path, err, want)
+		}
+	}
+}

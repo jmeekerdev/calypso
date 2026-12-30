@@ -44,6 +44,17 @@ func Run(root string, log func(format string, args ...any)) error {
 	return errors.Join(append(p.problems, p.apply(log))...)
 }
 
+// Remove takes back everything that Run has created, so that applications start without isolation again.
+// The configuration, the data of applications and the answers stay.
+func Remove(root string) error {
+	p := plan{root: root}
+	policy := os.Remove(filepath.Join(root, layout.PolicyFile))
+	if errors.Is(policy, fs.ErrNotExist) {
+		policy = nil
+	}
+	return errors.Join(p.removeOthers(), os.RemoveAll(filepath.Join(root, packagesDir)), policy)
+}
+
 // apply first adds what is new, so that no program is without isolation in between.
 func (p *plan) apply(log func(format string, args ...any)) error {
 	if err := errors.Join(p.replaceOriginals(), p.writePolicy()); err != nil {

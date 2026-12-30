@@ -3,14 +3,14 @@ TOP = {"bin", "dev", "etc", "home", "lib", "lib64", "proc", "root", "run", "sbin
 with subtest("the desktop itself sees what is hidden from applications"):
     outside = probe("/usr/bin/python /home/alice/look.py")
     expect(outside, program_sway="yes", program_tree="yes", library_hidden="yes", local="yes", packages="yes")
-    expect(outside, user_files="yes")
+    expect(outside, user_files="yes", program_calypsod="yes")
     assert "firefox.desktop" in outside["menu"].split(), outside["menu"]
 
 with subtest("an application sees only packages that it needs"):
     first = probe("python /home/alice/look.py")
     assert FIRST_ID <= int(first["uid"]) <= LAST_ID, first["uid"]
     expect(first, program_sh="yes", program_grep="yes", status="3")
-    expect(first, program_sway="no", program_tree="no", program_firefox="no")
+    expect(first, program_sway="no", program_tree="no", program_firefox="no", program_calypsod="no")
     expect(first, program_backdoor="no", library_hidden="no", local="no", packages="no")
     expect(first, user_files="no", write="no", certificates="0")
     assert "firefox.desktop" not in first["menu"].split(), first["menu"]
