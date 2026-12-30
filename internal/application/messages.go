@@ -4,12 +4,17 @@ import (
 	"slices"
 	"strings"
 	"syscall"
+
+	"github.com/jmeekerdev/calypso/internal/terminal"
 )
 
 // Messages follow in this order: Request, Offer, Decision, Started, any number of Signals, and Ended.
 // Instead of an Offer, the daemon can also send Started with an error at once.
 
-// Request names what to start. It comes with two files for output and errors, and one for each of Files.
+// Streams is the number of files for input, output and errors.
+const Streams = 3
+
+// Request names what to start. It comes with files for input, output and errors, and one for each of Files.
 type Request struct {
 	// Manage replaces all else, comes without files and is answered with Managed.
 	Manage *Manage `json:"manage,omitempty"`
@@ -19,6 +24,8 @@ type Request struct {
 	Arguments   []string   `json:"arguments"`
 	Environment []string   `json:"environment"`
 	Files       []Argument `json:"files"`
+	// Terminal tells which of input, output and errors are one, or is missing if there is none.
+	Terminal *terminal.Streams `json:"terminal,omitempty"`
 }
 
 // Names of the sockets in an Offer, through which the application reaches the desktop, the message bus of its user and PipeWire.
@@ -56,9 +63,12 @@ type Decision struct {
 	Files []string `json:"files"`
 }
 
-// Started tells whether it runs.
+// Started tells whether it runs. It comes with the other end of the terminal, if the application has one.
 type Started struct {
-	Error string `json:"error,omitempty"`
+	// Terminal tells whether it has one, and Input whether it reads what comes from elsewhere.
+	Terminal bool   `json:"terminal,omitempty"`
+	Input    bool   `json:"input,omitempty"`
+	Error    string `json:"error,omitempty"`
 }
 
 // Signal is passed on to the application.
@@ -71,6 +81,8 @@ var Signals = []syscall.Signal{syscall.SIGHUP, syscall.SIGINT, syscall.SIGQUIT, 
 
 // Ended tells how it ended.
 type Ended struct {
+	// Stopped means that it has not ended, but waits for the signal to continue.
+	Stopped bool   `json:"stopped,omitempty"`
 	Status  int    `json:"status"`
 	Problem string `json:"problem,omitempty"`
 }

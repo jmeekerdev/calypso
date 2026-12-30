@@ -20,6 +20,20 @@ let
       text = builtins.readFile ./probe.sh;
     };
 
+  # Asks its terminal questions, if it has one.
+  console =
+    name:
+    pkgs.writeShellApplication {
+      inherit name;
+      runtimeInputs = [
+        pkgs.coreutils
+        pkgs.ncurses
+      ];
+      bashOptions = [ ];
+      text = builtins.readFile ./console.sh;
+    };
+  typist = pkgs.writeShellScriptBin "typist" "exec ${lib.getExe pkgs.python3} ${./typist.py} \"$@\"";
+
   webServerCommand = "${lib.getExe pkgs.python3} -m http.server --bind 0.0.0.0 --directory /var/empty";
   webServer = port: {
     wantedBy = [ "multi-user.target" ];
@@ -70,6 +84,11 @@ in
           "sandbox.inner"
         ];
       };
+      console.package = console "console";
+      console-permitted = {
+        package = console "console-permitted";
+        permissions = [ "terminal" ];
+      };
       probe-bob = {
         package = probe "probe-bob";
         users = [ "bob" ];
@@ -78,6 +97,7 @@ in
 
     environment.systemPackages = [
       browser
+      typist
       pkgs.nftables
     ];
     time.timeZone = "America/Denver";

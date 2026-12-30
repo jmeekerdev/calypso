@@ -58,13 +58,32 @@ Also done: fuzzing the message bus filter, the protocols, the portal and the req
 
 With that, nothing of step 5 is left but the two trials.
 
-## 6. A second distribution
+## 6. Agents in a terminal
+
+Programs like Claude Code, which read and change a project and run commands there. Decided by the user on 2026-12-29:
+
+- **First agent:** Claude Code.
+- **Folder:** always the one in which the agent is started, without a question.
+- **Tools:** packages named in the configuration, and those of the `nix develop` shell in which the agent is started. It cannot use Nix itself, whose builds run outside the isolation.
+- **Network:** host names in the configuration, and a question for any other. This needs a proxy of ours, and programs that ignore proxy settings get no network.
+
+Parts, each with its own tests:
+
+1. **Done:** a terminal, with the new permission `terminal`: input, size, keys such as Ctrl+C, and stopping. The program gets a terminal of its own, never that of the user, into which it could type. The VM test `application` covers it. It has not had its trial on a real machine yet.
+2. The current folder, lent for one start only. The home itself, what contains it, and folders with settings or secrets are to be refused. Git's hooks and configuration are to stay read-only, because the user's own Git runs what they say.
+3. Tools from the configuration and the development shell.
+4. The proxy with its list and its questions.
+5. Claude Code every day: signing in, its settings, and a trial on a real machine.
+
+Not solved by this: a project has other files that the user runs later without isolation, such as `.envrc`, `flake.nix` or a `Makefile`. Look at what an agent has changed before running it.
+
+## 7. A second distribution
 
 Arch or Fedora. Programs are then in `/usr/bin`, and package updates must not undo the isolation.
 
 ## Later
 
-X11 applications (the path of `xwayland-satellite` is still fixed, and `packages/x11/satellite.patch` in compnix fixes windows that stay invisible, and belongs upstream), a command to view and remove data, revoking while an application runs, location, microVMs for high risks, isolated workspaces for development.
+X11 applications (the path of `xwayland-satellite` is still fixed, and `packages/x11/satellite.patch` in compnix fixes windows that stay invisible, and belongs upstream), a command to view and remove data, revoking while an application runs, location, microVMs for high risks.
 
 ## Open questions
 

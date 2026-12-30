@@ -40,6 +40,10 @@ type Program interface {
 	End() (result syscall.WaitStatus, problem error)
 	Signal(number syscall.Signal)
 	Kill()
+	// Terminal is the other end of the one that it has, or nil.
+	Terminal() *os.File
+	// Stopped waits until the program stops, which is true, or ends.
+	Stopped() bool
 	// Show makes files visible at paths inside.
 	Show(files map[string]mounts.Lent) error
 }
@@ -158,8 +162,8 @@ func (s *Server) answer(socket *net.UnixConn, client peer.Peer) error {
 		return connection.Send(application.Shared{Error: err.Error()})
 	case request.Share != nil:
 		return connection.Send(s.share(user, *request.Share, client.Process, files))
-	case err == nil && len(files) != 2+len(request.Files):
-		err = errors.New("there must be files for output, errors and each file among the arguments")
+	case err == nil && len(files) != application.Streams+len(request.Files):
+		err = errors.New("there must be files for input, output, errors and each file among the arguments")
 	}
 	if err != nil {
 		return connection.Send(application.Started{Error: err.Error()})
@@ -169,7 +173,7 @@ func (s *Server) answer(socket *net.UnixConn, client peer.Peer) error {
 		return connection.Send(application.Started{Error: err.Error()})
 	}
 	defer s.leave(user.Name)
-	a.starter, a.output, a.errors, a.named = client, files[0], files[1], files[2:]
+	a.starter, a.input, a.output, a.errors, a.named = client, files[0], files[1], files[2], files[application.Streams:]
 	return s.run(socket, a)
 }
 
@@ -272,6 +276,7 @@ type start struct {
 	soundServer    policy.Program
 	shared         string
 	starter        peer.Peer
+	input          *os.File // Only for those that may read it.
 	output, errors *os.File
 	named          []*os.File // For each file in the request.
 }
@@ -284,8 +289,8 @@ func (s *Server) run(socket *net.UnixConn, a start) error {
 		return fmt.Errorf("start %s for %s: %w", a.name, a.user.Name, err)
 	}
 	// Whoever has started the application waits for the end of its output, which must not depend on the daemon.
-	_, _ = a.output.Close(), a.errors.Close()
-	if err := errors.Join(socket.SetReadDeadline(time.Time{}), connection.Send(application.Started{})); err != nil {
+	_, _, _ = a.input.Close(), a.output.Close(), a.errors.Close()
+	if err := errors.Join(socket.SetReadDeadline(time.Time{}), tellStarted(connection, i)); err != nil {
 		i.program.Kill()
 	}
 	program := i.program
@@ -306,6 +311,24 @@ func (s *Server) run(socket *net.UnixConn, a start) error {
 	// The other side may be gone.
 	_ = connection.Send(outcome(result, problem))
 	return nil
+}
+
+// tellStarted hands over the terminal, of which the daemon keeps nothing.
+func tellStarted(connection application.Connection, i *instance) error {
+	started := application.Started{Input: i.application.Allows(policy.Terminal)}
+	terminal := i.program.Terminal()
+	if terminal == nil {
+		return connection.Send(started)
+	}
+	started.Terminal = true
+	go func() {
+		for i.program.Stopped() {
+			if connection.Send(application.Ended{Stopped: true}) != nil {
+				return
+			}
+		}
+	}()
+	return errors.Join(connection.Send(started, terminal), terminal.Close())
 }
 
 // launch returns a function that gives back what the application has used.
@@ -347,6 +370,9 @@ func (s *Server) launchAt(connection application.Connection, i *instance, at pla
 	defer files.close()
 	if err != nil {
 		return nil, errors.Join(err, sockets.remove())
+	}
+	if a.application.Allows(policy.Terminal) {
+		started.Input = a.input
 	}
 	started.Spec = spec(a.application, a.request, at)
 	files.addTo(&started)
@@ -438,7 +464,7 @@ func passSignals(connection application.Connection, program Program) {
 			program.Signal(syscall.SIGTERM)
 			return
 		}
-		if slices.Contains(application.Signals, signal.Number) {
+		if signal.Number == syscall.SIGCONT || slices.Contains(application.Signals, signal.Number) {
 			program.Signal(signal.Number)
 		}
 	}

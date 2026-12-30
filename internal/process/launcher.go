@@ -3,6 +3,7 @@ package process
 import (
 	"errors"
 	"fmt"
+	"net"
 	"os"
 	"os/exec"
 	"slices"
@@ -14,6 +15,9 @@ import (
 
 // ownProgram is the daemon itself, even after its file was replaced by an update.
 const ownProgram = "/proc/self/exe"
+
+// waitPidfd is P_PIDFD of linux/wait.h.
+const waitPidfd = 3
 
 // Launcher starts applications.
 type Launcher struct {
@@ -28,7 +32,9 @@ type Running struct {
 	group   group
 	// view is the pidfd of the main process, through which its view can be entered.
 	view *os.File
-	log  func(format string, args ...any)
+	// terminal is the other end of the one that the application has, if any.
+	terminal *os.File
+	log      func(format string, args ...any)
 }
 
 // Launch returns once the application runs. If any step of its isolation fails, it does not.
@@ -50,7 +56,7 @@ func (r *Running) start(a Application) error {
 	if err != nil {
 		return err
 	}
-	resultReader, resultWriter, err := os.Pipe()
+	resultReader, resultWriter, err := resultSockets()
 	if err != nil {
 		return errors.Join(err, specReader.Close(), specWriter.Close())
 	}
@@ -64,6 +70,9 @@ func (r *Running) start(a Application) error {
 		Setsid: true, Cloneflags: a.Spec.Namespaces(), UseCgroupFD: true, CgroupFD: int(directory.Fd()), PidFD: &pidfd,
 	})
 	r.command.Stdout, r.command.Stderr = a.Output, a.Errors
+	if a.Input != nil {
+		r.command.Stdin = a.Input
+	}
 	err = r.command.Start()
 	// The copy has its own references to these.
 	_, _, _ = specReader.Close(), resultWriter.Close(), directory.Close()
@@ -71,12 +80,26 @@ func (r *Running) start(a Application) error {
 		return errors.Join(err, specWriter.Close())
 	}
 	r.view = os.NewFile(uintptr(pidfd), "pidfd")
-	if err := a.Spec.Send(specWriter, resultReader); err != nil {
+	if r.terminal, err = a.Spec.Send(specWriter, resultReader); err != nil {
 		_ = r.command.Process.Kill()
 		_ = r.command.Wait() // The copy always fails here, and has already told why.
 		return errors.Join(err, r.view.Close())
 	}
 	return nil
+}
+
+// resultSockets can pass on files, unlike a pipe.
+func resultSockets() (reader *net.UnixConn, writer *os.File, err error) {
+	pair, err := syscall.Socketpair(syscall.AF_UNIX, syscall.SOCK_STREAM|syscall.SOCK_CLOEXEC, 0)
+	if err != nil {
+		return nil, nil, err
+	}
+	ours, writer := os.NewFile(uintptr(pair[0]), "result"), os.NewFile(uintptr(pair[1]), "result")
+	connection, err := net.FileConn(ours)
+	if err = errors.Join(err, ours.Close()); err != nil {
+		return nil, nil, errors.Join(err, writer.Close())
+	}
+	return connection.(*net.UnixConn), writer, nil
 }
 
 // ownCopy gets no variables, which could tell applications about the daemon.
@@ -100,6 +123,39 @@ func (r *Running) End() (result syscall.WaitStatus, problem error) {
 		problem = fmt.Errorf("ended by signal: %s", result.Signal())
 	}
 	return result, problem
+}
+
+// Terminal returns the other end of the application's terminal to whoever connects it with the user, or nothing.
+func (r *Running) Terminal() *os.File { return r.terminal }
+
+// Stopped waits until the main process stops, which is true, or ends.
+func (r *Running) Stopped() bool {
+	// The number stays valid, because End may close the original meanwhile.
+	pidfd, err := r.duplicate()
+	if err != nil {
+		return false
+	}
+	defer func() { _ = syscall.Close(pidfd) }()
+	for {
+		_, _, code := syscall.Syscall6(syscall.SYS_WAITID, waitPidfd, uintptr(pidfd), 0, syscall.WSTOPPED, 0, 0)
+		if code != syscall.EINTR {
+			return code == 0
+		}
+	}
+}
+
+func (r *Running) duplicate() (fd int, err error) {
+	raw, err := r.view.SyscallConn()
+	if err != nil {
+		return -1, err
+	}
+	problem := raw.Control(func(original uintptr) {
+		number, _, code := syscall.Syscall(syscall.SYS_FCNTL, original, syscall.F_DUPFD_CLOEXEC, 0)
+		if fd = int(number); code != 0 {
+			err = code
+		}
+	})
+	return fd, errors.Join(problem, err)
 }
 
 // Signal reaches only the main process.

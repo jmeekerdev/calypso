@@ -17,7 +17,7 @@ import (
 )
 
 // MostFiles is how many files one message can carry for an application.
-const MostFiles = mostFiles - 2
+const MostFiles = mostFiles - Streams
 
 // Argument is a file or directory that is named on the command line. The application finds it somewhere else.
 type Argument struct {

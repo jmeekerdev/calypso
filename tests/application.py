@@ -130,6 +130,27 @@ with subtest("an application reaches only those folders of the user that are dec
 with subtest("a file on the command line is lent"):
     expect(probe("probe /home/alice/given"), argument="yes", user_files="no")
 
+with subtest("an application without the permission has neither a terminal nor input"):
+    plain = probe("TERM=xterm typist console")
+    expect(plain, streams="", controlling="no", described="no", typed="", terminals="ptmx")
+    expect(plain, shell_status="0", shell_restored="True")
+    assert probe("echo secret | console read; echo end=yes")["read"] == ""
+
+with subtest("with the permission, it has a terminal of its own"):
+    console = probe("TERM=xterm typist console-permitted")
+    expect(console, streams="012", controlling="yes", own="yes", described="yes")
+    expect(console, name="/dev/pts/0", terminals="0 ptmx", size="30 100", typed="hello")
+
+with subtest("keys, size and stopping work as in any terminal"):
+    expect(console, shell_cooked="True", continued="yes", resized="40 120", interrupted="yes")
+    expect(console, shell_status="3", shell_restored="True")
+
+with subtest("with the permission, it reads from other programs"):
+    piped = probe("echo hello | console-permitted read; echo status=$?; echo end=yes")
+    expect(piped, read="hello", streams="", status="4")
+    paged = probe("TERM=xterm typist sh -c 'console-permitted read </dev/tty | cat; echo end=yes'")
+    expect(paged, read="", streams="")
+
 with subtest("only the user of a session starts applications, and only their own"):
     status, output = machine.execute("su - alice -c probe 2>&1")
     assert status == 126 and "session" in output, output

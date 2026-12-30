@@ -15,6 +15,7 @@ import (
 	"github.com/jmeekerdev/calypso/internal/layout"
 	"github.com/jmeekerdev/calypso/internal/pipewire"
 	"github.com/jmeekerdev/calypso/internal/sockets"
+	"github.com/jmeekerdev/calypso/internal/terminal"
 	"github.com/jmeekerdev/calypso/internal/wayland"
 )
 
@@ -43,15 +44,21 @@ func run(program string, arguments []string) (int, error) {
 		return 0, err
 	}
 	defer finish()
+	source, err := openInput(os.Stdin)
+	if err != nil {
+		return 0, err
+	}
+	defer source.close()
 	named, files, err := application.Named(arguments)
 	if err != nil {
 		return 0, err
 	}
 	defer application.CloseAll(files)
-	client := application.Client{Path: layout.Socket, Accept: accept}
+	client := application.Client{Path: layout.Socket, Accept: accept, Attach: source.attach}
 	return client.Run(application.Request{
 		Program: program, Arguments: arguments, Environment: application.Harmless(os.Environ()), Files: named,
-	}, output[0], output[1], signals, files...)
+		Terminal: terminal.Of(os.Stdin, os.Stdout, os.Stderr),
+	}, [application.Streams]*os.File{source.reader, output[0], output[1]}, signals, files...)
 }
 
 // relay keeps our own output away from the application, because it may be a terminal, from which one could also read.

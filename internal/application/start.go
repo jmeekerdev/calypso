@@ -1,6 +1,7 @@
 package application
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"net"
@@ -13,17 +14,27 @@ type Client struct {
 	Path string
 	// Accept finds somebody who listens on the sockets of an offer, by their names, until the returned function is called.
 	Accept func(offer Offer, sockets map[string]*os.File) (accepted []string, end func(), err error)
+	// Attach connects the user with a running application that reads its input. The terminal is nil if the input is something else.
+	Attach func(terminal *os.File) (Attachment, error)
+}
+
+// Attachment is the connection of the user's terminal with that of an application.
+type Attachment interface {
+	// Suspend returns once the user continues the application.
+	Suspend()
+	// Finish waits for the last output.
+	Finish()
 }
 
 // Run starts an application and returns its exit status once it has ended. Signals are passed on meanwhile.
 // The named files belong to those in the request.
-func (c Client) Run(r Request, output, problems *os.File, signals <-chan os.Signal, named ...*os.File) (int, error) {
+func (c Client) Run(r Request, streams [Streams]*os.File, signals <-chan os.Signal, named ...*os.File) (int, error) {
 	connection, err := c.connect()
 	if err != nil {
 		return 0, err
 	}
 	defer func() { _ = connection.Close() }()
-	if err := connection.Send(r, append([]*os.File{output, problems}, named...)...); err != nil {
+	if err := connection.Send(r, append(streams[:], named...)...); err != nil {
 		return 0, err
 	}
 	end, err := c.prepare(connection)
@@ -31,26 +42,62 @@ func (c Client) Run(r Request, output, problems *os.File, signals <-chan os.Sign
 		return 0, err
 	}
 	defer end()
-	var started Started
-	if _, err := connection.Expect(&started, 0); err != nil {
-		return 0, fmt.Errorf("the daemon did not start it: %w", err)
-	}
-	if started.Error != "" {
-		return 0, errors.New(started.Error)
+	attached, err := c.attach(connection)
+	if err != nil {
+		return 0, err
 	}
 	go func() {
 		for number := range signals {
 			_ = connection.Send(Signal{Number: number.(syscall.Signal)})
 		}
 	}()
-	var ended Ended
-	if _, err := connection.Expect(&ended, 0); err != nil {
-		return 0, fmt.Errorf("the daemon did not tell how it ended: %w", err)
+	return wait(connection, attached)
+}
+
+// attach returns once the application runs. Without input, there is nothing to connect.
+func (c Client) attach(connection Connection) (Attachment, error) {
+	var started Started
+	files, err := connection.Receive(&started)
+	if err != nil {
+		return nil, fmt.Errorf("the daemon did not start it: %w", err)
 	}
-	if ended.Problem != "" {
-		return ended.Status, errors.New(ended.Problem)
+	if started.Error != "" || started.Terminal != (len(files) == 1) || len(files) > 1 {
+		CloseAll(files)
+		return nil, errors.New(cmp.Or(started.Error, "the daemon did not send the terminal"))
 	}
-	return ended.Status, nil
+	switch {
+	case started.Terminal:
+		return c.Attach(files[0])
+	case started.Input:
+		return c.Attach(nil)
+	}
+	return nil, nil
+}
+
+// wait returns the exit status, and lets the user continue an application that has stopped.
+func wait(connection Connection, attached Attachment) (int, error) {
+	if attached != nil {
+		defer attached.Finish()
+	}
+	for {
+		var ended Ended
+		if _, err := connection.Expect(&ended, 0); err != nil {
+			return 0, fmt.Errorf("the daemon did not tell how it ended: %w", err)
+		}
+		switch {
+		case ended.Stopped:
+			if attached != nil {
+				attached.Suspend()
+			}
+			if err := connection.Send(Signal{Number: syscall.SIGCONT}); err != nil {
+				return 0, err
+			}
+		case ended.Problem != "":
+			return ended.Status, errors.New(ended.Problem)
+		default:
+			return ended.Status, nil
+		}
+	}
 }
 
 // prepare connects the application with what is there of the desktop, the message bus and PipeWire.

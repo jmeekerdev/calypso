@@ -13,6 +13,8 @@ type Application struct {
 	// Name is never used twice.
 	Name string
 	Spec confine.Spec
+	// Input is what it reads, or nothing if it is missing.
+	Input *os.File
 	// Output and Errors are where it writes.
 	Output, Errors *os.File
 	// Socket is one on which it listens, if its Spec says so.

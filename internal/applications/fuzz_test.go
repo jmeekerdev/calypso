@@ -16,6 +16,7 @@ import (
 	"github.com/jmeekerdev/calypso/internal/crash"
 	"github.com/jmeekerdev/calypso/internal/layout"
 	"github.com/jmeekerdev/calypso/internal/policy"
+	"github.com/jmeekerdev/calypso/internal/terminal"
 	"github.com/jmeekerdev/calypso/internal/testsockets"
 )
 
@@ -48,6 +49,7 @@ func strangeServer(t testing.TB, dir string) *Server {
 var requests = []application.Request{
 	{Program: "notes", Arguments: []string{"x"}, Environment: []string{"LANG=C"}, Files: []application.Argument{{Index: 0, Path: "/a", Link: true}}},
 	{Program: "../notes"},
+	{Program: "notes", Terminal: &terminal.Streams{Input: true, Size: terminal.Size{Rows: 1}}},
 	{Manage: &application.Manage{}},
 	{Manage: &application.Manage{Change: &application.Change{Application: "notes", Permission: policy.Camera, Answer: application.Allowed}}},
 	{Manage: &application.Manage{Change: &application.Change{Application: "notes", File: "/a", Answer: application.Revoked}}},
@@ -61,7 +63,7 @@ func FuzzRequests(f *testing.F) {
 		if err != nil {
 			f.Fatal(err)
 		}
-		f.Add(data, uint8(2+len(r.Files)))
+		f.Add(data, uint8(application.Streams+len(r.Files)))
 	}
 	null, err := os.Open(os.DevNull)
 	if err != nil {

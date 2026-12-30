@@ -9,11 +9,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"os"
 	"runtime"
 	"syscall"
 
 	"github.com/jmeekerdev/calypso/internal/network"
+	"github.com/jmeekerdev/calypso/internal/terminal"
 )
 
 // Files that the copy inherits, after standard input, output and error.
@@ -60,6 +62,8 @@ type Application struct {
 	Files map[string]string `json:"files"`
 	// Lent are files of others, each of which comes as an open copy of its mount.
 	Lent []Lent `json:"lent"`
+	// Terminal tells which files of the program are a terminal of its own, if any.
+	Terminal *terminal.Streams `json:"terminal,omitempty"`
 	// Home is where the program starts.
 	Home string `json:"home"`
 }
@@ -89,16 +93,23 @@ func (s Spec) Namespaces() uintptr {
 func (s Spec) networked() bool { return s.Client || s.Server }
 
 // Send tells the copy what to become. It returns once the program runs or could not be started.
-func (s Spec) Send(spec io.WriteCloser, result io.Reader) error {
+// If the program has a terminal, its other end comes back.
+func (s Spec) Send(spec io.WriteCloser, result *net.UnixConn) (*os.File, error) {
 	if err := errors.Join(json.NewEncoder(spec).Encode(s), spec.Close()); err != nil {
-		return err
+		return nil, err
 	}
-	// The other end closes by itself when the program starts.
-	problem, err := io.ReadAll(result)
-	if err == nil && len(problem) > 0 {
-		err = errors.New(string(problem))
+	other, err := receiveTerminal(result, s.Terminal != nil)
+	if err == nil {
+		// The other end closes by itself when the program starts.
+		var problem []byte
+		if problem, err = io.ReadAll(result); err == nil && len(problem) > 0 {
+			err = errors.New(string(problem))
+		}
 	}
-	return err
+	if err != nil && other != nil {
+		return nil, errors.Join(err, other.Close())
+	}
+	return other, err
 }
 
 // Main is the program of the copy. It returns only on failure.
@@ -118,6 +129,13 @@ func (s Spec) check() error {
 		return errors.New("isolated programs cannot run as root")
 	}
 	return nil
+}
+
+func (s Spec) goHome() error {
+	if s.Home == "" {
+		return nil
+	}
+	return syscall.Chdir(s.Home)
 }
 
 func become(spec io.ReadCloser) error {
@@ -140,13 +158,10 @@ func become(spec io.ReadCloser) error {
 	if err := s.enterView(); err != nil {
 		return err
 	}
-	if s.Home != "" {
-		if err := syscall.Chdir(s.Home); err != nil {
+	for _, step := range []func() error{s.goHome, s.openTerminal, s.restrict} {
+		if err := step(); err != nil {
 			return err
 		}
-	}
-	if err := s.restrict(); err != nil {
-		return err
 	}
 	if s.Listens {
 		if err := syscall.Dup3(socketFile, firstSocket, 0); err != nil {

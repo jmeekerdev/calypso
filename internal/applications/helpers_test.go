@@ -30,6 +30,8 @@ func (p helperProgram) End() (syscall.WaitStatus, error) {
 	return 0, nil
 }
 func (p helperProgram) Signal(syscall.Signal)             {}
+func (p helperProgram) Terminal() *os.File                { return nil }
+func (p helperProgram) Stopped() bool                     { return false }
 func (p helperProgram) Show(map[string]mounts.Lent) error { return nil }
 func (p helperProgram) Kill()                             { p.once.Do(func() { close(p.killed) }) }
 

@@ -47,17 +47,21 @@ func nowhere(t *testing.T) *os.File {
 	return file
 }
 
+func nowheres(t *testing.T) [Streams]*os.File {
+	return [Streams]*os.File{nowhere(t), nowhere(t), nowhere(t)}
+}
+
 // playInit writes to the output, waits for a signal and then reports the end.
 func playInit(t *testing.T, c Connection, signals chan<- os.Signal) error {
 	var r Request
-	files, err := c.Expect(&r, 2)
+	files, err := c.Expect(&r, Streams)
 	if err != nil {
 		return err
 	}
 	if r.Program != "notes" || !slices.Equal(r.Arguments, []string{"a b"}) {
 		t.Errorf("got %+v", r)
 	}
-	_, err = files[0].WriteString("written by " + r.Program)
+	_, err = files[1].WriteString("written by " + r.Program)
 	CloseAll(files)
 	err = errors.Join(err, c.Send(Offer{Application: "notes", Instance: "app-1", Sockets: []string{Display, Bus}}, nowhere(t), nowhere(t)))
 	var decision Decision
@@ -88,7 +92,7 @@ func TestApplicationRunsWithSignalsAndOutput(t *testing.T) {
 			return []string{Bus}, func() { shown += " ended" }, nil
 		},
 	}
-	status, err := client.Run(Request{Program: "notes", Arguments: []string{"a b"}}, writer, nowhere(t), signals)
+	status, err := client.Run(Request{Program: "notes", Arguments: []string{"a b"}}, [Streams]*os.File{nowhere(t), writer, nowhere(t)}, signals)
 	if err != nil || status != 7 || shown != "notes ended" {
 		t.Errorf("got %d, %v, shown %q", status, err, shown)
 	}
@@ -101,11 +105,11 @@ func TestApplicationRunsWithSignalsAndOutput(t *testing.T) {
 func TestRefusalIsReported(t *testing.T) {
 	path := serve(t, func(c Connection) error {
 		var r Request
-		files, err := c.Expect(&r, 2)
+		files, err := c.Expect(&r, Streams)
 		CloseAll(files)
 		return errors.Join(err, c.Send(Started{Error: "not for you"}))
 	})
-	if _, err := (Client{Path: path}).Run(Request{}, nowhere(t), nowhere(t), nil); err == nil || err.Error() != "not for you" {
+	if _, err := (Client{Path: path}).Run(Request{}, nowheres(t), nil); err == nil || err.Error() != "not for you" {
 		t.Errorf("got %v", err)
 	}
 }
@@ -134,5 +138,67 @@ func TestPermissionsAreManagedThroughInit(t *testing.T) {
 	})
 	if list, err := (Client{Path: path}).Manage(&Change{Application: "notes"}); err != nil || len(list) != 1 || list[0].Application != "notes" {
 		t.Errorf("got %+v, %v", list, err)
+	}
+}
+
+// person notes what an application asks of them.
+type person struct{ notes []string }
+
+func (p *person) Suspend() { p.notes = append(p.notes, "suspended") }
+func (p *person) Finish()  { p.notes = append(p.notes, "finished") }
+
+// start answers a request and skips to the beginning of the application.
+func start(c Connection, started Started, files ...*os.File) error {
+	var r Request
+	received, err := c.Expect(&r, Streams)
+	CloseAll(received)
+	var decision Decision
+	err = errors.Join(err, c.Send(Offer{}))
+	_, problem := c.Expect(&decision, 0)
+	return errors.Join(err, problem, c.Send(started, files...))
+}
+
+func attachTo(t *testing.T, answer func(Connection) error) (p *person, attached int, err error) {
+	p = &person{}
+	client := Client{
+		Path:   serve(t, answer),
+		Accept: func(Offer, map[string]*os.File) ([]string, func(), error) { return nil, func() {}, nil },
+		Attach: func(terminal *os.File) (Attachment, error) {
+			if attached++; terminal != nil {
+				p.notes = append(p.notes, "terminal")
+			}
+			return p, nil
+		},
+	}
+	_, err = client.Run(Request{}, nowheres(t), nil)
+	return p, attached, err
+}
+
+func TestAStoppedApplicationContinuesWithTheUser(t *testing.T) {
+	other := nowhere(t)
+	p, _, err := attachTo(t, func(c Connection) error {
+		err := errors.Join(start(c, Started{Terminal: true, Input: true}, other), c.Send(Ended{Stopped: true}))
+		var signal Signal
+		if _, problem := c.Expect(&signal, 0); problem != nil || signal.Number != syscall.SIGCONT {
+			t.Errorf("got %+v, %v", signal, problem)
+		}
+		return errors.Join(err, c.Send(Ended{}))
+	})
+	if want := []string{"terminal", "suspended", "finished"}; err != nil || !slices.Equal(p.notes, want) {
+		t.Errorf("got %q, %v", p.notes, err)
+	}
+}
+
+func TestInputIsReadOnlyForThoseThatMay(t *testing.T) {
+	for _, allowed := range []bool{false, true} {
+		_, attached, err := attachTo(t, func(c Connection) error {
+			return errors.Join(start(c, Started{Input: allowed}), c.Send(Ended{}))
+		})
+		if err != nil || (attached == 1) != allowed {
+			t.Errorf("allowed %v: attached %d times, %v", allowed, attached, err)
+		}
+	}
+	if _, attached, err := attachTo(t, func(c Connection) error { return start(c, Started{Terminal: true}) }); err == nil || attached > 0 {
+		t.Error("a missing terminal goes unnoticed")
 	}
 }

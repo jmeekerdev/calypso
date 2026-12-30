@@ -56,6 +56,12 @@ func spec(p policy.Application, r application.Request, at places) confine.Spec {
 			},
 		},
 	}
+	if p.Allows(policy.Terminal) {
+		s.Terminal = r.Terminal
+		if at.shared != "" {
+			s.Environment = append(s.Environment, "TERMINFO_DIRS="+filepath.Join(at.shared, "share/terminfo"))
+		}
+	}
 	for _, name := range at.accepted {
 		way, ok := ways[name]
 		if !ok {

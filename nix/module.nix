@@ -24,6 +24,7 @@ let
     "gpu.compute"
     "npu"
     "links.open"
+    "terminal"
   ];
 
   application = types.submodule {

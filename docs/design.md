@@ -36,6 +36,7 @@
 - `wayland`, `pipewire`: connections that are marked as isolated
 - `portal`, `menu`, `picker`, `dialog`: portals and their questions
 - `sockets`: connections of applications to sockets outside
+- `terminal`: terminals of applications, and their connection with that of the user
 - `policy`: applications and permissions
 - `accounts`: the users of the machine, and whose session a process belongs to
 - `process`: starting applications in control groups of their own
@@ -69,7 +70,7 @@ Without a permission, the configuration or a question. Everything else is hidden
 | What | Why |
 |---|---|
 | On NixOS, its package with all that this refers to in `/nix/store`, and `/bin/sh` | Nothing starts without them. The rest of the store shows what is installed and how the machine is set up, including nearly all of `/etc`. |
-| Elsewhere, `/usr`, `/bin`, `/lib` and the like | The same, but packages cannot be told apart there yet (step 6). |
+| Elsewhere, `/usr`, `/bin`, `/lib` and the like | The same, but packages cannot be told apart there yet (step 7). |
 | `/etc`: `fonts`, `localtime`, `zoneinfo`, `ld.so.cache` | Text, local time and finding libraries. |
 | `/etc`: `passwd`, `group`, `machine-id`, and without a network `hosts` and `nsswitch.conf`, all made for it | Programs expect them. They name only the application's own account, and the ID is not that of the machine. |
 | Icons, sounds, file types and languages of the system | The look. Icons of other applications are left out. |
@@ -91,6 +92,7 @@ Permissions add to that:
 - `audio.playback` and `microphone`: the settings for ALSA.
 - `gpu.graphics` and `gpu.compute`: the drivers, and seven files in `/sys` by which they recognize the card. Without the permission, there is no OpenGL at all, not even one that draws with the processor.
 - `links.open`: web links open without a question.
+- `terminal`: input, and a terminal of its own. See below.
 
 Files in `/etc` are shown one by one. If a program replaces `resolv.conf` instead of writing to it, running applications keep the old name servers. The one on NixOS writes to it.
 
@@ -130,6 +132,16 @@ With `network.client`, applications reach other machines, but not the servers on
 - `network.interfaces` also tells the hardware addresses of the cards and of devices nearby, because the kernel does not separate them from the rest.
 - **Still visible:** the machine's own address of each connection. An IPv6 address can contain the hardware address, unless the system makes private ones.
 
+## Programs in a terminal
+
+Without the permission `terminal`, a program that is started in a terminal can only write there, and its input is empty. With it:
+
+- The program gets a terminal of its own, which it creates inside its isolation. `calypso-run` holds the other end, and copies keys and output between it and the user's terminal. The program never has the user's terminal open, so it cannot type commands into the shell.
+- Keys like Ctrl+C belong to the terminal of the program. A new size of the window is passed on.
+- If the main process stops itself, as many full-screen programs do with Ctrl+Z, the shell gets its terminal back, and `fg` continues the program. Programs that leave Ctrl+Z to the kernel do not stop, because no shell inside could continue them.
+- If the output goes elsewhere, such as to a pager, there is no terminal, and the keys are left to the other program. Input from a file or another program is always passed on.
+- **Still possible:** whatever a program writes reaches the user's terminal, also without the permission. Terminals obey some of it, such as changing the title or the clipboard, and may answer requests, for example to read the clipboard. The settings of the terminal decide about that.
+
 ## Hostile input
 
 Everything that reads what an application says can be attacked through it. These parts matter most: the filter for the message bus and the portal run with all rights of the user, and the daemon with those of root.
@@ -168,7 +180,7 @@ The policy of the machine sets the limit, and each person decides within it. Ans
 
 | Without a question | Ask on first use | Not working yet |
 |---|---|---|
-| `network.client`, `network.server`, `network.interfaces`, `audio.playback`, `gpu.graphics`, `gpu.compute`, `x11`, `sandbox.inner`, `links.open` | `microphone`, `camera`, `screen.capture` | `location`, `npu` |
+| `network.client`, `network.server`, `network.interfaces`, `audio.playback`, `gpu.graphics`, `gpu.compute`, `x11`, `sandbox.inner`, `links.open`, `terminal` | `microphone`, `camera`, `screen.capture` | `location`, `npu` |
 
 Sharing the screen asks every time, because someone has to choose what to share.
 

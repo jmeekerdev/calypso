@@ -23,6 +23,8 @@ const (
 	NPU          Permission = "npu"
 	// OpenLinks opens web links in other programs without a question.
 	OpenLinks Permission = "links.open"
+	// Terminal gives the application a terminal of its own, or whatever else its input is.
+	Terminal Permission = "terminal"
 )
 
 // Asks reports whether a person has to agree before an application uses the permission for the first time.
@@ -31,5 +33,5 @@ func (p Permission) Asks() bool {
 }
 
 var permissions = []Permission{
-	NetworkClient, NetworkServer, NetworkInterfaces, AudioPlayback, Microphone, Camera, Location, ScreenCapture, X11, InnerSandbox, GPUGraphics, GPUCompute, NPU, OpenLinks,
+	NetworkClient, NetworkServer, NetworkInterfaces, AudioPlayback, Microphone, Camera, Location, ScreenCapture, X11, InnerSandbox, GPUGraphics, GPUCompute, NPU, OpenLinks, Terminal,
 }
