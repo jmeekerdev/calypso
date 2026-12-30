@@ -7,6 +7,8 @@ let
       inherit name;
       runtimeInputs = [
         pkgs.coreutils
+        pkgs.findutils
+        pkgs.getent
         pkgs.gnugrep
         pkgs.netcat
         pkgs.nix
@@ -59,6 +61,8 @@ in
     };
 
     environment.systemPackages = [ browser ];
+    time.timeZone = "America/Denver";
+    networking.hostName = "secretive";
 
     # Two sockets of the user that repeat whatever they hear.
     systemd.user.sockets = lib.genAttrs [ "declared" "other" ] (name: {

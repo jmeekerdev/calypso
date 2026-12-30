@@ -10,23 +10,10 @@ import (
 	"github.com/jmeekerdev/calypso/internal/mounts"
 )
 
-// ownFiles is where the content of Files is in the view.
-const ownFiles = "/run/files"
-
-// finish completes the files that the program sees.
-func (s Spec) finish(root string) error {
-	stored := root + ownFiles
-	for path := range s.Files {
-		if err := errors.Join(mounts.Bind(stored+path, root+path), mounts.Protect(root+path)); err != nil {
-			return err
-		}
-	}
-	return mounts.ProtectPrograms(root)
-}
-
+// storeFiles creates them where the program cannot change them, because the root is protected in the end.
 func (s Spec) storeFiles(root string) error {
 	for path, content := range s.Files {
-		stored := root + ownFiles + path
+		stored := root + path
 		if err := errors.Join(os.MkdirAll(filepath.Dir(stored), 0o755), os.WriteFile(stored, []byte(content), 0o600), os.Chmod(stored, 0o444)); err != nil {
 			return err
 		}
@@ -50,7 +37,7 @@ func (s Spec) show(root string) error {
 	return nil
 }
 
-// showGraphics adds the devices that can only draw. Those that control screens stay hidden.
+// showGraphics adds the devices that can only draw, and their drivers. Those that control screens stay hidden.
 func (s Spec) showGraphics(root string) error {
 	if !s.Graphics {
 		return nil
@@ -62,6 +49,11 @@ func (s Spec) showGraphics(root string) error {
 	for _, path := range devices {
 		if err := errors.Join(os.MkdirAll(filepath.Dir(root+path), 0o755), os.WriteFile(root+path, nil, 0o600), mounts.Bind(path, root+path)); err != nil {
 			return fmt.Errorf("show the graphics card: %w", err)
+		}
+	}
+	for _, path := range driverLinks {
+		if err := copyLink(path, root+path); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
 		}
 	}
 	return nil

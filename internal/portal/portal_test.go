@@ -42,8 +42,8 @@ type desktop struct {
 }
 
 const (
-	notesPID  = 5 // An application that may use the network.
-	otherPID  = 6 // One that may not.
+	notesPID  = 5 // An application that may open links.
+	otherPID  = 6 // One that may only use the network itself.
 	plainPID  = 7 // A program without isolation.
 	hiddenPID = 8 // An application that the daemon does not know.
 )
@@ -61,8 +61,8 @@ func newDesktop(t *testing.T) *desktop {
 		t.Fatal(err)
 	}
 	d := &desktop{told: make(chan dbus.Message, 10), started: make(chan string, 1), shared: map[int]application.Shared{
-		notesPID: {Application: "notes-package", Program: "notes", Granted: []policy.Permission{policy.NetworkClient}},
-		otherPID: {Application: "other"},
+		notesPID: {Application: "notes-package", Program: "notes", Granted: []policy.Permission{policy.OpenLinks}},
+		otherPID: {Application: "other", Granted: []policy.Permission{policy.NetworkClient}},
 	}}
 	d.Portal = &Portal{
 		Bus: d, Home: home, Copies: home + "/copies", Choices: []string{home + "/mimeapps.list"}, Log: t.Logf,
@@ -228,7 +228,7 @@ func TestSavedFilesExistBeforeTheyAreHandedOver(t *testing.T) {
 	}
 }
 
-func TestLinksOfOfflineApplicationsAreConfirmed(t *testing.T) {
+func TestLinksAreConfirmedWithoutThePermission(t *testing.T) {
 	d := newDesktop(t)
 	for _, tc := range []struct {
 		pid     int
@@ -436,7 +436,7 @@ func TestOnlyKnownCallersAreServed(t *testing.T) {
 	for _, tc := range []struct {
 		pid  int
 		want bool
-	}{{notesPID, true}, {otherPID, false}, {plainPID, true}} {
+	}{{notesPID, false}, {otherPID, true}, {plainPID, true}} {
 		if got, err := d.call(tc.pid, "NetworkMonitor", "GetAvailable", "", nil); err != nil || got[0] != tc.want {
 			t.Errorf("process %d: %v, %v", tc.pid, got, err)
 		}

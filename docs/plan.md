@@ -42,17 +42,13 @@ Left for later:
 
 The rule is to deny by default (see `design.md`): only what is absolutely necessary, configured, or chosen by the user when asked.
 
-First, list everything that an application gets today without a permission, and give each a reason, a permission, or take it away. Known so far:
-
-- All of `/etc` that everyone can read, such as `/etc/nixos` and the names of users in `/etc/subuid`. It should start empty and get only named files.
-- All of `/nix/store`, `/usr`, `/sys` and the programs of the system.
-- Files, links and notifications through the portal, and web links without a question with `network.client`.
+Done: everything that an application gets without a permission is listed in `design.md` with a reason. `/etc`, `/nix/store`, `/proc` and `/sys` now start empty and get only named entries, the name and ID of the machine are hidden, and web links always ask without `links.open`. Not tried on a real machine yet.
 
 The order of `audit.md`, together with tests that attack:
 
 1. An allowlist of system calls instead of a list of forbidden ones.
 2. Only local and internet sockets, unless a permission says otherwise.
-3. No connections to servers on the machine itself with `network.client`.
+3. No connections to servers on the machine itself with `network.client`. Such applications also still see the hardware addresses of network cards and the connections of others, in `/proc/net` and through netlink.
 4. Fuzzing the message bus filter, the protocols and the portal.
 
 This comes next, before Firefox has had to deal with the whole internet for long.

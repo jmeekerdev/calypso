@@ -23,7 +23,16 @@ const (
 type Policy struct {
 	Applications []Application `json:"applications"`
 	// SoundServer is the program that speaks the protocol of PulseAudio for applications. Without it, they have only PipeWire.
-	SoundServer string `json:"soundServer,omitempty"`
+	SoundServer Program `json:"soundServer,omitzero"`
+	// Shared is a directory with icons, sounds and languages for all applications, if the system does not have them in /usr.
+	Shared string `json:"shared,omitempty"`
+}
+
+// Program is one that works for applications.
+type Program struct {
+	Path string `json:"path"`
+	// Closure is the same as that of an application.
+	Closure string `json:"closure,omitempty"`
 }
 
 // Application is a program with everything that belongs to it.
@@ -31,6 +40,8 @@ type Application struct {
 	Name string `json:"name"`
 	// Package is the directory with the real programs in bin.
 	Package string `json:"package"`
+	// Closure is a file that lists all it needs of /nix/store, one path in each line. It sees nothing else there.
+	Closure string `json:"closure,omitempty"`
 	// Permissions are all that it may ever have.
 	Permissions []Permission `json:"permissions,omitempty"`
 	// Users are those who have it, or everyone if there are none.
@@ -62,34 +73,45 @@ func Load(path string) (Policy, error) {
 var safeName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
 
 func (p Policy) check() error {
-	if p.SoundServer != "" && !filepath.IsAbs(p.SoundServer) {
-		return errors.New("the sound server is not a full path")
+	if relative(p.SoundServer.Path) || relative(p.SoundServer.Closure) || relative(p.Shared) {
+		return errors.New("the sound server or what is shared is not a full path")
 	}
 	seen := map[string]bool{}
 	for _, a := range p.Applications {
-		switch {
-		case !safeName.MatchString(a.Name):
-			return fmt.Errorf("%q cannot be the name of an application", a.Name)
-		case seen[a.Name]:
+		if seen[a.Name] {
 			return fmt.Errorf("there are two applications %s", a.Name)
-		case !filepath.IsAbs(a.Package):
-			return fmt.Errorf("the package of %s is not a full path", a.Name)
 		}
 		seen[a.Name] = true
-		for _, permission := range a.Permissions {
-			if !slices.Contains(permissions, permission) {
-				return fmt.Errorf("%s has the unknown permission %q", a.Name, permission)
-			}
-		}
-		if i := slices.IndexFunc(a.Folders, badPath); i >= 0 {
-			return fmt.Errorf("%s cannot have the folder %q", a.Name, a.Folders[i])
-		}
-		if i := slices.IndexFunc(a.Sockets, badPath); i >= 0 {
-			return fmt.Errorf("%s cannot have the socket %q", a.Name, a.Sockets[i])
+		if err := a.check(); err != nil {
+			return err
 		}
 	}
 	return nil
 }
+
+func (a Application) check() error {
+	switch {
+	case !safeName.MatchString(a.Name):
+		return fmt.Errorf("%q cannot be the name of an application", a.Name)
+	case !filepath.IsAbs(a.Package) || relative(a.Closure):
+		return fmt.Errorf("the package of %s is not a full path", a.Name)
+	}
+	for _, permission := range a.Permissions {
+		if !slices.Contains(permissions, permission) {
+			return fmt.Errorf("%s has the unknown permission %q", a.Name, permission)
+		}
+	}
+	if i := slices.IndexFunc(a.Folders, badPath); i >= 0 {
+		return fmt.Errorf("%s cannot have the folder %q", a.Name, a.Folders[i])
+	}
+	if i := slices.IndexFunc(a.Sockets, badPath); i >= 0 {
+		return fmt.Errorf("%s cannot have the socket %q", a.Name, a.Sockets[i])
+	}
+	return nil
+}
+
+// relative finds paths that depend on the current directory. An empty one is no path at all.
+func relative(path string) bool { return path != "" && !filepath.IsAbs(path) }
 
 // badPath finds paths that lead out of the directory to which they belong, are all of it, or could have several spellings.
 func badPath(path string) bool {

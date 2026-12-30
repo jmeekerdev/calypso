@@ -52,7 +52,7 @@ The application sandbox is the strongest part of the project, and structurally c
 
 ## Smaller points
 
-- All of `/sys` is visible read-only, which helps fingerprinting and exploit preparation.
+- Solved: all of `/sys` was visible read-only, which helps fingerprinting and exploit preparation.
 - No process namespace was found for applications (`Spec.Namespaces` in `internal/confine/spec.go`), although the Chromium section of the design doc says each start has its own process numbers.
 - No kernel settings such as `kptr_restrict` were found being set at boot.
 - The `sandbox.inner` protection rests on new Landlock rules whose semantics could not be confirmed. It deserves its own escape test.

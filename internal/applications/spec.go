@@ -1,8 +1,8 @@
 package applications
 
 import (
-	"fmt"
 	"path/filepath"
+	"slices"
 
 	"github.com/jmeekerdev/calypso/internal/application"
 	"github.com/jmeekerdev/calypso/internal/confine"
@@ -21,7 +21,9 @@ type places struct {
 	// sound is where programs for PulseAudio connect.
 	sound string
 	// soundServer is the program that serves them, if there is one.
-	soundServer string
+	soundServer policy.Program
+	// shared has icons and the like, or is empty if they are in /usr.
+	shared string
 }
 
 // usePortals tells GTK, Qt and xdg-open to ask the user's desktop for files, links and settings.
@@ -42,13 +44,13 @@ func spec(p policy.Application, r application.Request, at places) confine.Spec {
 	runtimeDir := runtimedir.Path(at.id)
 	s := confine.Spec{
 		Command: append([]string{filepath.Join(p.Package, programs, r.Program)}, r.Arguments...), UID: at.id, GID: at.id,
-		Environment: append(application.Harmless(r.Environment),
-			"PATH="+layout.ProgramPath, "XDG_DATA_DIRS="+layout.DataPath, "HOME="+layout.ApplicationHome, "USER=user", "LOGNAME=user", "XDG_RUNTIME_DIR="+runtimeDir),
+		Environment: slices.Concat(application.Harmless(r.Environment), systemEnvironment(p, at.shared),
+			[]string{"HOME=" + layout.ApplicationHome, "USER=user", "LOGNAME=user", "XDG_RUNTIME_DIR=" + runtimeDir}),
 		Client: p.Allows(policy.NetworkClient), Server: p.Allows(policy.NetworkServer),
 		Application: confine.Application{
 			Graphics:      p.Allows(policy.GPUGraphics) || p.Allows(policy.GPUCompute),
 			IsolatesParts: p.Allows(policy.InnerSandbox),
-			Home:          layout.ApplicationHome, Files: accountFiles(at.id),
+			Home:          layout.ApplicationHome, Settings: settings(p), Closure: p.Closure, Files: ownFiles(p, at.id),
 			Shown: []confine.Shown{
 				{Source: at.data, Target: layout.ApplicationHome, Directory: true}, {Source: at.runtime, Target: runtimeDir, Directory: true},
 			},
@@ -73,12 +75,4 @@ func spec(p policy.Application, r application.Request, at places) confine.Spec {
 		s.Environment = append(s.Environment, "DISPLAY="+x11Display)
 	}
 	return s
-}
-
-// accountFiles name the application's own account, which no other list has, and nobody else.
-func accountFiles(id uint32) map[string]string {
-	return map[string]string{
-		"/etc/passwd": fmt.Sprintf("root:x:0:0::/root:/nonexistent\nuser:x:%d:%d::%s:/bin/sh\n", id, id, layout.ApplicationHome),
-		"/etc/group":  fmt.Sprintf("root:x:0:\nuser:x:%d:\n", id),
-	}
 }

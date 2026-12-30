@@ -21,9 +21,6 @@ const Confine = "confine"
 // UsersDir has a directory in memory for everyone who is logged in, which only they can enter.
 const UsersDir = "/run/user"
 
-// ResolverFile tells programs which name servers there are.
-const ResolverFile = "/etc/resolv.conf"
-
 // AccountsFile lists the users of the machine.
 const AccountsFile = "/etc/passwd"
 
@@ -47,9 +44,9 @@ var (
 
 const (
 	// ProgramPath is where the system has its programs.
-	ProgramPath = "/run/current-system/sw/bin:/usr/bin:/bin"
+	ProgramPath = "/usr/bin:/bin"
 	// DataPath has their icons, themes and the like.
-	DataPath = "/run/current-system/sw/share:/usr/share"
+	DataPath = "/usr/share"
 )
 
 // Paths that an application sees.

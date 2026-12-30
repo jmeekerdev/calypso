@@ -55,8 +55,8 @@ func (p *Portal) openLink(c call) (dbus.Answer, error) {
 	if u.Scheme == "file" {
 		return dbus.Answer{}, invalid("files are opened with OpenFile")
 	}
-	// An application without access to the network could otherwise send out whatever it knows as a part of a link.
-	direct := !c.caller.isolated() || (u.Scheme == "http" || u.Scheme == "https") && c.caller.uses(policy.NetworkClient)
+	// A link can carry out whatever the application knows, and lead to pages where its user is logged in.
+	direct := !c.caller.isolated() || (u.Scheme == "http" || u.Scheme == "https") && c.caller.uses(policy.OpenLinks)
 	return p.open(c, func() (target, error) {
 		return target{kind: menu.LinkType(u.Scheme), name: link, path: link, direct: direct}, nil
 	})

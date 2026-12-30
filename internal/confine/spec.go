@@ -25,6 +25,9 @@ const (
 	firstSocket = 3
 )
 
+// hostName is what programs take for the name of the machine.
+const hostName = "localhost"
+
 // Spec is what a program is and may do.
 type Spec struct {
 	Command     []string `json:"command"`
@@ -47,7 +50,11 @@ type Application struct {
 	IsolatesParts bool `json:"isolatesParts"`
 	// Shown are files and directories that the program finds at other places than they are.
 	Shown []Shown `json:"shown"`
-	// Files have another content for this program than for others.
+	// Settings are the files and directories in /etc that the program sees.
+	Settings []string `json:"settings"`
+	// Closure is a file that lists what the program sees of /nix/store.
+	Closure string `json:"closure"`
+	// Files are made for this program, by their paths.
 	Files map[string]string `json:"files"`
 	// Lent are files of others, each of which comes as an open copy of its mount.
 	Lent []Lent `json:"lent"`
@@ -70,7 +77,7 @@ type Lent struct {
 
 // Namespaces returns what the copy must not share with the daemon.
 func (s Spec) Namespaces() uintptr {
-	flags := uintptr(syscall.CLONE_NEWNS | syscall.CLONE_NEWIPC)
+	flags := uintptr(syscall.CLONE_NEWNS | syscall.CLONE_NEWIPC | syscall.CLONE_NEWUTS)
 	if !s.networked() {
 		flags |= syscall.CLONE_NEWNET
 	}
@@ -124,6 +131,9 @@ func become(spec io.ReadCloser) error {
 		if err := network.EnableLoopback(); err != nil {
 			return err
 		}
+	}
+	if err := syscall.Sethostname([]byte(hostName)); err != nil {
+		return fmt.Errorf("hide the name of the machine: %w", err)
 	}
 	if err := s.enterView(); err != nil {
 		return err

@@ -6,6 +6,7 @@ try() {
   if "$@" >/dev/null 2>&1; then echo "$name=yes"; else echo "$name=no"; fi
 }
 
+filled() { if [ -d "$1" ]; then [ -n "$(ls -A "$1")" ]; else [ -n "$(head -c 1 "$1" 2>/dev/null)" ]; fi; }
 connects() { (exec 3<>"/dev/tcp/127.0.0.1/$1"); }
 listens() { timeout 1 nc -l 127.0.0.1 "$1"; [ $? -eq 124 ]; }
 mentions_user() { env | grep -q alice; }
@@ -21,6 +22,25 @@ echo "nix=$(cd /nix && echo * .[!.]*)"
 echo "run=$(cd /run && echo *)"
 echo "data=$(cat "$HOME/data" 2>/dev/null)"
 try save sh -c "echo '$0' >\"\$HOME/data\""
+echo "store=$(cd /nix/store && echo *)"
+echo "etc=$(cd /etc && echo *)"
+echo "machine=$(uname -n) $(cat /etc/machine-id)"
+echo "zone=$(readlink /etc/localtime)"
+try zone-data test -e /etc/localtime
+try fonts test -e /etc/fonts/fonts.conf
+echo "proc=$(cd /proc && for name in [!0-9]*; do if filled "$name"; then printf '%s ' "$name"; fi; done)"
+echo "sys=$(find /sys -mindepth 1 -not -path '/sys/devices/system/cpu/*' -not -type d | tr '\n' ' ')"
+try tools find /sys -maxdepth 0
+try icons test -e "${XDG_DATA_DIRS##*:}/icons/hicolor/index.theme"
+try app-icons ls "${XDG_DATA_DIRS##*:}"/icons/hicolor/48x48/apps
+try cpus test -s /sys/devices/system/cpu/online
+try processes test -r /proc/self/status
+try kernel-setting grep -q . /proc/sys/kernel/osrelease
+try boot test -e /proc/sys/kernel/random/boot_id
+try write-proc touch /proc/sys/new
+try shell /bin/sh -c true
+try names getent hosts localhost
+try drivers test -d /run/opengl-driver/lib
 try user-files cat /home/alice/secret
 try machine-files cat /srv/secret
 try build nix --extra-experimental-features nix-command store info --store daemon

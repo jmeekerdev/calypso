@@ -34,7 +34,7 @@ func x11Spec(s confine.Spec, at places) confine.Spec {
 		// It creates files in its runtime directory. Nobody else sees them there.
 		Environment: []string{"PATH=" + layout.ProgramPath, "HOME=/", "XDG_RUNTIME_DIR=/tmp", "WAYLAND_DISPLAY=" + layout.ApplicationDisplay},
 		Application: confine.Application{
-			Graphics: s.Graphics, Files: s.Files,
+			Graphics: s.Graphics, Files: s.Files, Settings: basicSettings, Closure: s.Closure,
 			Shown: []confine.Shown{{Source: at.sockets.path(application.Display), Target: layout.ApplicationDisplay}},
 		},
 	}

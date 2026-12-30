@@ -54,13 +54,42 @@
 ## What an application gets
 
 - An account (UID) for each person who uses it. The owner of its data directory is the record of that number.
-- Its own home, `/home/user`, and the programs and settings of the system. The view starts empty and gets only `/usr`, `/etc`, `/nix/store` and the like, so other data and the socket of the Nix daemon are not there.
+- Its own home, `/home/user`, and what the next section lists.
 - Files that the user picks in the dialog or names on the command line, at `/run/open`. Files on the command line are also lent to copies that already run, because many programs only pass them on. The user's own process opens each one, so nothing can be lent that the user cannot reach.
 - Those sockets of the user that the configuration names, at `/run/sockets`. Its runtime directory only has links to them, because the application could prepare that directory to lead root elsewhere.
 - Names on the message bus: those of its menu entries and services, and those in `busNames`.
 - Those folders in the user's home that the configuration names, which it can read and change. They are lent like picked files. Files that it saves there are not lent once more, because it could not replace them then.
 - One portal, ours. That of the desktop would take it for a program without isolation, and open files and links for it unasked.
 - Wayland through the security context protocol, so it cannot read the screen or the keyboard of others. A desktop without that protocol gets no isolated applications.
+
+## What every application gets
+
+Without a permission, the configuration or a question. Everything else is hidden, and so is whatever a new version of the system or the kernel adds.
+
+| What | Why |
+|---|---|
+| On NixOS, its package with all that this refers to in `/nix/store`, and `/bin/sh` | Nothing starts without them. The rest of the store shows what is installed and how the machine is set up, including nearly all of `/etc`. |
+| Elsewhere, `/usr`, `/bin`, `/lib` and the like | The same, but packages cannot be told apart there yet (step 6). |
+| `/etc`: `fonts`, `localtime`, `zoneinfo`, `ld.so.cache` | Text, local time and finding libraries. |
+| `/etc`: `passwd`, `group`, `machine-id`, and without a network `hosts` and `nsswitch.conf`, all made for it | Programs expect them. They name only the application's own account, and the ID is not that of the machine. |
+| Icons, sounds, file types and languages of the system | The look. Icons of other applications are left out. |
+| `/proc`: its own processes, processor, memory, load, version, and a few settings | Runtimes and libraries read them. |
+| `/sys/devices/system/cpu` | Programs choose their number of threads by it. |
+| `/dev`: `null`, `zero`, `full`, `random`, `urandom`, `tty`, terminals and memory of its own | They give access to nothing. |
+| Language, look and desktop from the environment | The same as with icons. Other variables may hold secrets. |
+| A window, through the security context of Wayland | That is what applications are for. |
+| Our portal: file dialog, files and links to open | The user decides each time. |
+| Our portal: light or dark, whether it may use the network | Toolkits ask for them, and they tell nothing else. |
+| Notifications, up to 50 | The user's decision: they carry the real name of the application, and cannot do anything. |
+
+Permissions add to that:
+
+- `network.client` and `network.server`: name servers, `hosts`, certificates and the like in `/etc`.
+- `audio.playback` and `microphone`: the settings for ALSA.
+- `gpu.graphics` and `gpu.compute`: the drivers, and seven files in `/sys` by which they recognize the card. Without the permission, there is no OpenGL at all, not even one that draws with the processor.
+- `links.open`: web links open without a question.
+
+Files in `/etc` are shown one by one. If a program replaces `resolv.conf` instead of writing to it, running applications keep the old name servers. The one on NixOS writes to it.
 
 ## On NixOS
 
@@ -80,7 +109,7 @@ programs.calypso = {
 - With PipeWire, the module adds the rules to WirePlumber, and refuses to build without that. They take effect once WirePlumber starts again, such as with the next login.
 - D-Bus services that start something outside `bin` are left out, because they would not be isolated. A menu entry like that stops the build.
 - The build also stops if the package is in `environment.systemPackages` as well, or if the kernel is older than 7.4. A second copy in a user's own packages goes unnoticed.
-- X11 needs parts of a later step, and only Firefox has tried `sandbox.inner`. Files and links need no permission: the user decides each time, except that web links of applications with `network.client` open at once.
+- X11 needs parts of a later step, and only Firefox has tried `sandbox.inner`. Files and links need no permission, because the user decides each time. With `links.open`, web links open at once.
 
 ## Permissions
 
@@ -88,7 +117,7 @@ The policy of the machine sets the limit, and each person decides within it. Ans
 
 | Without a question | Ask on first use | Not working yet |
 |---|---|---|
-| `network.client`, `network.server`, `audio.playback`, `gpu.graphics`, `gpu.compute`, `x11`, `sandbox.inner` | `microphone`, `camera`, `screen.capture` | `location`, `npu` |
+| `network.client`, `network.server`, `audio.playback`, `gpu.graphics`, `gpu.compute`, `x11`, `sandbox.inner`, `links.open` | `microphone`, `camera`, `screen.capture` | `location`, `npu` |
 
 Sharing the screen asks every time, because someone has to choose what to share.
 

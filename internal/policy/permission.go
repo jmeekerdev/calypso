@@ -19,6 +19,8 @@ const (
 	GPUGraphics  Permission = "gpu.graphics"
 	GPUCompute   Permission = "gpu.compute"
 	NPU          Permission = "npu"
+	// OpenLinks opens web links in other programs without a question.
+	OpenLinks Permission = "links.open"
 )
 
 // Asks reports whether a person has to agree before an application uses the permission for the first time.
@@ -27,5 +29,5 @@ func (p Permission) Asks() bool {
 }
 
 var permissions = []Permission{
-	NetworkClient, NetworkServer, AudioPlayback, Microphone, Camera, Location, ScreenCapture, X11, InnerSandbox, GPUGraphics, GPUCompute, NPU,
+	NetworkClient, NetworkServer, AudioPlayback, Microphone, Camera, Location, ScreenCapture, X11, InnerSandbox, GPUGraphics, GPUCompute, NPU, OpenLinks,
 }

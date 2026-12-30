@@ -92,7 +92,7 @@ func TestHelperStopsWithoutAnyConnection(t *testing.T) {
 }
 
 func TestSoundServerHasOnlySound(t *testing.T) {
-	at := places{id: 1048600, data: "/data", runtime: "/runtime", sockets: &sockets{dir: "/run/x"}, accepted: []string{application.Sound}, sound: "/run/x/native", soundServer: "/store/pipewire-pulse"}
+	at := places{id: 1048600, data: "/data", runtime: "/runtime", sockets: &sockets{dir: "/run/x"}, accepted: []string{application.Sound}, sound: "/run/x/native", soundServer: policy.Program{Path: "/store/pipewire-pulse"}}
 	own := sampleSpec(at)
 	if !slices.Contains(own.Environment, "PULSE_SERVER=unix:/run/x/native") {
 		t.Errorf("the application does not know where to connect: %q", own.Environment)

@@ -178,7 +178,7 @@ func (s *Server) choose(user accounts.User, r application.Request) (start, error
 		return start{}, err
 	}
 	name, err := s.enter(user.Name, p.Name)
-	return start{name: name, user: user, application: p, request: r, remembered: withFolders(given[p.Name].Files, user, p), asksToRecord: asksToRecord, soundServer: m.SoundServer}, err
+	return start{name: name, user: user, application: p, request: r, remembered: withFolders(given[p.Name].Files, user, p), asksToRecord: asksToRecord, soundServer: m.SoundServer, shared: m.Shared}, err
 }
 
 // identify accepts only people in their own sessions, and so neither services nor other applications.
@@ -232,7 +232,8 @@ type start struct {
 	request        application.Request // With arguments that are right inside.
 	remembered     []string
 	asksToRecord   bool
-	soundServer    string
+	soundServer    policy.Program
+	shared         string
 	starter        peer.Peer
 	output, errors *os.File
 	named          []*os.File // For each file in the request.
@@ -284,7 +285,7 @@ func (s *Server) launch(connection application.Connection, a start) (*instance, 
 	// It can ask for files as soon as it runs.
 	forget := s.register(a.starter.PID, i)
 	defer close(i.ready)
-	at := places{id: id, data: data, runtime: memory, soundServer: a.soundServer}
+	at := places{id: id, data: data, runtime: memory, soundServer: a.soundServer, shared: a.shared}
 	end, err := s.launchAt(connection, i, at)
 	if err != nil {
 		forget()

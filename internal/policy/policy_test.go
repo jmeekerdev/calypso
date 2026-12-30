@@ -29,7 +29,7 @@ func TestOnlyDeclaredPermissionsAreAllowed(t *testing.T) {
 func TestPermissionsAboutPrivacyAsk(t *testing.T) {
 	for permission, want := range map[policy.Permission]bool{
 		policy.Microphone: true, policy.Camera: true, policy.Location: true, policy.ScreenCapture: true,
-		policy.NetworkClient: false, policy.AudioPlayback: false, policy.GPUGraphics: false,
+		policy.NetworkClient: false, policy.AudioPlayback: false, policy.GPUGraphics: false, policy.OpenLinks: false,
 	} {
 		if got := permission.Asks(); got != want {
 			t.Errorf("%s: got %v", permission, got)
@@ -42,7 +42,12 @@ func TestWrongPoliciesAreRefused(t *testing.T) {
 	for content, want := range map[string]bool{
 		`{"applications": [{"name": "notes", "package": "/a", "permissions": ["gpu.graphics"], "users": ["ann"]}]}`: true,
 		`{}`: true, ``: false,
-		`{"soundServer": "/bin/pipewire-pulse"}`: true, `{"soundServer": "pipewire-pulse"}`: false,
+		`{"soundServer": {"path": "/bin/pipewire-pulse", "closure": "/paths"}}`: true,
+		`{"soundServer": {"path": "pipewire-pulse"}}`:                           false,
+		`{"soundServer": {"path": "/bin/pipewire-pulse", "closure": "paths"}}`:  false,
+		`{"shared": "/a"}`: true, `{"shared": "a"}`: false,
+		`{"applications": [{"name": "notes", "package": "/a", "closure": "/paths"}]}`:           true,
+		`{"applications": [{"name": "notes", "package": "/a", "closure": "paths"}]}`:            false,
 		`{"applications": [{"name": "notes", "package": "a"}]}`:                                 false,
 		`{"applications": [{"name": "../notes", "package": "/a"}]}`:                             false,
 		`{"applications": [{"name": "", "package": "/a"}]}`:                                     false,

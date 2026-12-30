@@ -1,0 +1,53 @@
+package applications
+
+import (
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/jmeekerdev/calypso/internal/policy"
+)
+
+func TestSettingsFollowPermissions(t *testing.T) {
+	for name, permission := range map[string]policy.Permission{
+		"resolv.conf": policy.NetworkClient, "ssl/certs": policy.NetworkClient, "hosts": policy.NetworkServer, "alsa": policy.AudioPlayback,
+	} {
+		if slices.Contains(settings(policy.Application{}), name) {
+			t.Errorf("every application sees %s", name)
+		}
+		if !slices.Contains(settings(policy.Application{Permissions: []policy.Permission{permission}}), name) {
+			t.Errorf("%s does not show %s", permission, name)
+		}
+	}
+	for _, list := range [][]string{basicSettings, networkSettings, soundSettings} {
+		for _, secret := range []string{"nixos", "subuid", "machine-id", "hostname", "passwd"} {
+			if slices.Contains(list, secret) {
+				t.Errorf("%s is shown", secret)
+			}
+		}
+	}
+}
+
+func TestApplicationsDoNotKnowTheMachine(t *testing.T) {
+	first, second := ownFiles(policy.Application{}, 0x78000001), ownFiles(policy.Application{}, 0x78000002)
+	if id := strings.TrimSpace(first["/etc/machine-id"]); len(id) != 32 || first["/etc/machine-id"] == second["/etc/machine-id"] {
+		t.Errorf("the machine has the ID %q", id)
+	}
+	if first["/etc/hosts"] == "" {
+		t.Error("localhost has no address without a network")
+	}
+	online := ownFiles(policy.Application{Permissions: []policy.Permission{policy.NetworkClient}}, 0x78000001)
+	if online["/etc/hosts"] != "" {
+		t.Error("names in the network differ from those of the machine")
+	}
+}
+
+func TestSharedDataIsOptional(t *testing.T) {
+	p := policy.Application{Package: "/a"}
+	if got := systemEnvironment(p, ""); !slices.Contains(got, "XDG_DATA_DIRS=/a/share:/usr/share") {
+		t.Errorf("got %q", got)
+	}
+	if got := systemEnvironment(p, "/b"); !slices.Contains(got, "XDG_DATA_DIRS=/a/share:/b/share") || !slices.Contains(got, "LOCALE_ARCHIVE=/b/lib/locale/locale-archive") {
+		t.Errorf("got %q", got)
+	}
+}

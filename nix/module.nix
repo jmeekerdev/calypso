@@ -22,6 +22,7 @@ let
     "gpu.graphics"
     "gpu.compute"
     "npu"
+    "links.open"
   ];
 
   application = types.submodule {
@@ -74,10 +75,75 @@ let
     } "calypso-wrap ${app.package} ${cfg.package}/bin/calypso-run $out"
   ) cfg.applications;
 
+  # What programs need of the store, because they see nothing else there.
+  closure = roots: "${pkgs.closureInfo { rootPaths = roots; }}/store-paths";
+
+  # What settings in /etc need of the store. internal/applications/system.go says who sees which of them.
+  settings =
+    names:
+    pkgs.writeText "calypso-settings" (
+      lib.concatStringsSep "\n" (
+        lib.filter (lib.hasPrefix builtins.storeDir) (
+          lib.mapAttrsToList (_: file: "${file.source}") (
+            lib.filterAttrs (
+              path: file: file.enable && lib.any (name: path == name || lib.hasPrefix "${name}/" path) names
+            ) config.environment.etc
+          )
+        )
+      )
+    );
+
+  shared = pkgs.runCommand "calypso-shared" {
+    installed = config.system.path;
+    mime = pkgs.shared-mime-info;
+    locales = config.i18n.glibcLocales;
+  } (builtins.readFile ./shared.sh);
+
+  # The links in /run that lead to the drivers have no option of their own.
+  drivers = lib.optionals config.hardware.graphics.enable (
+    lib.filter (lib.hasPrefix builtins.storeDir) (
+      lib.concatMap (rules: lib.mapAttrsToList (_: rule: rule.argument) rules) (
+        lib.attrValues config.systemd.tmpfiles.settings.graphics-driver
+      )
+    )
+  );
+  has = app: lib.any (permission: lib.elem permission app.permissions);
+
   policy = {
+    shared = "${shared}";
     applications = lib.mapAttrsToList (name: app: {
       inherit name;
       package = "${app.package}";
+      closure = closure (
+        [
+          app.package
+          (settings [
+            "fonts"
+            "zoneinfo"
+          ])
+          shared
+          # Programs start others with /bin/sh.
+          config.environment.binsh
+        ]
+        ++ lib.optional (has app [
+          "network.client"
+          "network.server"
+        ]) (settings [ "ssl/certs" ])
+        ++
+          lib.optional
+            (has app [
+              "audio.playback"
+              "microphone"
+            ])
+            (settings [
+              "alsa"
+              "asound.conf"
+            ])
+        ++ lib.optionals (has app [
+          "gpu.graphics"
+          "gpu.compute"
+        ]) drivers
+      );
       inherit (app)
         permissions
         users
@@ -87,7 +153,15 @@ let
         ;
     }) cfg.applications;
   }
-  // lib.optionalAttrs sound.enable { soundServer = "${sound.package}/bin/pipewire-pulse"; };
+  // lib.optionalAttrs sound.enable {
+    soundServer = {
+      path = "${sound.package}/bin/pipewire-pulse";
+      closure = closure [
+        sound.package
+        (settings [ "pipewire" ])
+      ];
+    };
+  };
 
   sound = config.services.pipewire;
   # Without these, isolated applications could record sound.

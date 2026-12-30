@@ -17,6 +17,30 @@ with subtest("an application without permissions reaches only its own data"):
     assert "srv" not in first["root"].split(), first["root"]
     assert "calypso.sock" not in first["run"].split(), first["run"]
 
+with subtest("an application learns little about the machine"):
+    installed = machine.succeed("ls /nix/store").split()
+    seen = first["store"].split()
+    assert any("coreutils" in name for name in seen), seen
+    assert len(seen) < len(installed) / 2, f"{len(seen)} of {len(installed)}"
+    for secret in ["-sway-", "-calypso-0", "-nixos-system-", "-unit-", "-mesa-", "-etc-alsa"]:
+        assert any(secret in name for name in installed), f"{secret} tests nothing"
+        assert not any(secret in name for name in seen), f"{secret} is in {seen}"
+    basic = {"fonts", "group", "hosts", "localtime", "machine-id", "nsswitch.conf", "passwd", "zoneinfo"}
+    assert set(first["etc"].split()) == basic, first["etc"]
+    host, number = first["machine"].split()
+    assert host == "localhost" and number != machine.succeed("cat /etc/machine-id").strip(), first["machine"]
+    expect(first, zone="/etc/zoneinfo/America/Denver", zone_data="yes", fonts="yes", shell="yes", names="yes")
+    expect(first, drivers="no")
+
+with subtest("an application learns little about the kernel and the devices"):
+    facts = {"cpuinfo", "filesystems", "loadavg", "meminfo", "mounts", "net", "self", "stat", "sys", "thread-self"}
+    facts |= {"uptime", "version"}
+    assert set(first["proc"].split()) <= facts and "meminfo" in first["proc"], first["proc"]
+    assert first["sys"].strip() == "", first["sys"]
+    expect(first, tools="yes", icons="yes", app_icons="no")
+    expect(first, cpus="yes", processes="yes", kernel_setting="yes", boot="no", write_proc="no")
+    machine.succeed("test -s /proc/cmdline && test -e /sys/class/net/eth1/address")
+
 with subtest("isolated applications reach only our portal"):
     expect(first, portal="yes", documents="no", real_name="no")
     program = machine.succeed(f"readlink /proc/{first['portal-process']}/exe")
@@ -58,7 +82,11 @@ with subtest("data stays, and belongs to one application"):
     assert permitted["uid"] != first["uid"] and not permitted["data"], permitted
 
 with subtest("permissions add the network and the graphics card"):
-    expect(permitted, connect="yes", listen="yes", graphics="yes")
+    expect(permitted, connect="yes", listen="yes", graphics="yes", drivers="yes", names="yes")
+    assert "/sys/dev/char/226:128" in permitted["sys"] and "/vendor" in permitted["sys"], permitted["sys"]
+    assert "card" not in permitted["sys"] and "net" not in permitted["sys"], permitted["sys"]
+    assert {"resolv.conf", "ssl"} <= set(permitted["etc"].split()), permitted["etc"]
+    assert not {"nixos", "static", "subuid", "alsa"} & set(permitted["etc"].split()), permitted["etc"]
 
 with subtest("an application reaches only those sockets of the user that are declared"):
     machine.succeed("test -S /run/user/1000/hub/declared.sock && test -S /run/user/1000/hub/other.sock")

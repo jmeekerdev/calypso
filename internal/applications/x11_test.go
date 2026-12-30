@@ -54,7 +54,7 @@ func TestHelpersFollowWhatTheApplicationHas(t *testing.T) {
 		{p, []string{application.Display, application.Sound}, "x11 sound"}, {p, []string{application.Sound}, "sound"},
 		{policy.Application{}, []string{application.Display}, ""},
 	} {
-		at := places{sockets: &sockets{dir: "/run/x"}, accepted: tc.accepted, soundServer: "/store/pipewire-pulse"}
+		at := places{sockets: &sockets{dir: "/run/x"}, accepted: tc.accepted, soundServer: policy.Program{Path: "/store/pipewire-pulse"}}
 		var names []string
 		for _, h := range helpers(tc.p, spec(tc.p, application.Request{}, at), at) {
 			names = append(names, h.name)

@@ -22,6 +22,7 @@ programs.calypso.applications.firefox = {
 
 - `sandbox.inner` lets Firefox isolate web pages from itself, as it does without Calypso.
 - `busNames` lets a second start find the Firefox that runs. Without it, links from other programs end in "Firefox is already running, but is not responding".
+- Firefox asks before it opens a web link in another program. Other applications ask before they open one in Firefox, unless they have the permission `links.open`.
 - `programs.firefox.enable` must be off, because it installs Firefox without isolation. Its settings can go into `extraPolicies`.
 
 ## quickAdapt's extension
