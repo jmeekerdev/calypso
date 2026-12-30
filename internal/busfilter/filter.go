@@ -99,6 +99,7 @@ func (f *filter) outgoing(p *dbus.Packet) (pass bool, answer *dbus.Message) {
 		if !f.maySignal(p.Message) {
 			return false, nil
 		}
+		p.Destination = outside(p.Destination)
 	default:
 		return false, nil
 	}
@@ -163,7 +164,8 @@ func (f *filter) checkCall(p dbus.Packet) (refusal *dbus.Message, list bool) {
 	case filtered:
 		return nil, true
 	case matching:
-		if strings.Contains(firstText(p), "eavesdrop") {
+		// A rule that cannot be read could hold anything.
+		if rule := firstText(p); rule == "" || strings.Contains(rule, "eavesdrop") {
 			return failure(p, "AccessDenied", "Nobody can listen to messages for others"), false
 		}
 		return nil, false

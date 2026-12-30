@@ -8,6 +8,7 @@ import (
 	"unsafe"
 
 	"github.com/jmeekerdev/calypso/internal/confine"
+	"github.com/jmeekerdev/calypso/internal/crash"
 	"github.com/jmeekerdev/calypso/internal/policy"
 	"github.com/jmeekerdev/calypso/internal/process"
 )
@@ -62,7 +63,7 @@ func (s *Server) serveHelper(a process.Application, socket *os.File) (stop func(
 			if awaitClient(socket) != nil {
 				return // The application has ended.
 			}
-			if err := contained(func() error { return s.runHelper(a, socket, stopping) }); err != nil {
+			if err := crash.Contain(func() error { return s.runHelper(a, socket, stopping) }); err != nil {
 				s.Log("%s: %v", a.Name, err)
 				return
 			}

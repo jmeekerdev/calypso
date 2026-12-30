@@ -2,37 +2,17 @@ package dbus
 
 import (
 	"io"
-	"net"
 	"os"
 	"reflect"
 	"strings"
 	"syscall"
 	"testing"
+
+	"github.com/jmeekerdev/calypso/internal/testsockets"
 )
 
-// pair returns two ends of a connection.
-func pair(t *testing.T) (one, other *net.UnixConn) {
-	t.Helper()
-	numbers, err := syscall.Socketpair(syscall.AF_UNIX, syscall.SOCK_STREAM|syscall.SOCK_CLOEXEC, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var ends []*net.UnixConn
-	for _, number := range numbers {
-		file := os.NewFile(uintptr(number), "socket")
-		end, err := net.FileConn(file)
-		if err != nil {
-			t.Fatal(err)
-		}
-		_ = file.Close()
-		t.Cleanup(func() { _ = end.Close() })
-		ends = append(ends, end.(*net.UnixConn))
-	}
-	return ends[0], ends[1]
-}
-
 func TestStreamsPassMessagesOn(t *testing.T) {
-	a, b := pair(t)
+	a, b := testsockets.Pair(t, syscall.SOCK_STREAM)
 	from, to := NewStream(a), NewStream(b)
 	reader, writer, err := os.Pipe()
 	if err != nil {
@@ -77,7 +57,7 @@ func checkPacket(t *testing.T, s *Stream, files int) {
 
 func TestStreamsRefuseDishonestMessages(t *testing.T) {
 	for name, m := range map[string]Message{"missing file": {Kind: Call, Path: "/", Member: "X", Serial: 1, files: 1}, "no header": {}} {
-		a, b := pair(t)
+		a, b := testsockets.Pair(t, syscall.SOCK_STREAM)
 		data, err := m.encode()
 		if err != nil {
 			t.Fatal(err)
@@ -90,7 +70,7 @@ func TestStreamsRefuseDishonestMessages(t *testing.T) {
 			t.Errorf("%s: got %+v", name, p)
 		}
 	}
-	a, b := pair(t)
+	a, b := testsockets.Pair(t, syscall.SOCK_STREAM)
 	file, err := os.Open(os.DevNull)
 	if err != nil {
 		t.Fatal(err)
@@ -127,7 +107,7 @@ func TestStreamsAdmitAllLibraries(t *testing.T) {
 		"glib":    {"\x00AUTH\r\nAUTH EXTERNAL 31\r\nBEGIN\r\n", "REJECTED EXTERNAL\r\nOK 12ab\r\n"},
 		"unknown": {"\x00HELP\r\nBEGIN\r\n", "ERROR \"unknown command\"\r\n"},
 	} {
-		a, b := pair(t)
+		a, b := testsockets.Pair(t, syscall.SOCK_STREAM)
 		_, _ = io.WriteString(a, test.says)
 		if err := NewStream(b).Admit("12ab"); err != nil {
 			t.Errorf("%s: %v", name, err)
@@ -137,7 +117,7 @@ func TestStreamsAdmitAllLibraries(t *testing.T) {
 			t.Errorf("%s: heard %q, %v", name, heard, err)
 		}
 	}
-	a, b := pair(t)
+	a, b := testsockets.Pair(t, syscall.SOCK_STREAM)
 	_, _ = io.WriteString(a, "GET / HTTP/1.1\r\n")
 	if err := NewStream(b).Admit("12ab"); err == nil {
 		t.Error("admitted something else")

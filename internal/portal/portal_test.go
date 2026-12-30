@@ -524,3 +524,21 @@ func TestFilesInAFolderOfTheApplicationAreNotLentAgain(t *testing.T) {
 		t.Errorf("the picker did not start in the folder for downloads: %v", err)
 	}
 }
+
+func TestCrashesConcernOnlyTheirCaller(t *testing.T) {
+	d := newDesktop(t)
+	var logged []string
+	d.Log = func(format string, args ...any) { logged = append(logged, fmt.Sprintf(format, args...)) }
+	works := d.Manage
+	d.Manage = func(*application.Change) ([]application.Permissions, error) { panic("before the answer") }
+	if _, err := d.call(notesPID, "ScreenCast", "CreateSession", "a{sv}", nil, options(nil)); err == nil || strings.Contains(err.Error(), "before") {
+		t.Errorf("got %v", err)
+	}
+	d.Manage, d.Open = works, func(context.Context) (Dialog, error) { panic("after the answer") }
+	if _, err := d.call(otherPID, "OpenURI", "OpenURI", "ssa{sv}", nil, "", "https://example.org", options(nil)); err != nil {
+		t.Error(err)
+	}
+	if len(logged) != 2 || !strings.Contains(logged[0], "before the answer") || !strings.Contains(logged[1], "after the answer") {
+		t.Errorf("logged %q", logged)
+	}
+}

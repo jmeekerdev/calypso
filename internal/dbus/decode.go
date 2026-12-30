@@ -10,9 +10,14 @@ import (
 const (
 	largestArray   = 64 << 20
 	largestMessage = 128 << 20
+	// mostValues bounds the memory, because structures take none in the message itself. It is enough for a picture of 1 MiB.
+	mostValues = 1<<20 + 1<<10
 )
 
-var errDamaged = errors.New("damaged message")
+var (
+	errDamaged = errors.New("damaged message")
+	errTooMany = errors.New("the message has too many values")
+)
 
 // decoder reads values. Alignment counts from the start of the data.
 type decoder struct {
@@ -20,6 +25,7 @@ type decoder struct {
 	position int
 	order    binary.ByteOrder
 	depth    int
+	values   int // How many it has read so far.
 }
 
 func (d *decoder) take(count int) ([]byte, error) {
@@ -59,11 +65,24 @@ func (d *decoder) decodeAll(signature string) ([]any, error) {
 	return values, nil
 }
 
+// complete expects the values up to the end of the data.
+func (d *decoder) complete(signature string) ([]any, error) {
+	values, err := d.decodeAll(signature)
+	if err == nil && d.position != len(d.data) {
+		err = errDamaged
+	}
+	return values, err
+}
+
 func (d *decoder) decode(signature string) (any, error) {
-	if d.depth++; d.depth > deepest {
+	defer func() { d.depth-- }()
+	// The innermost value is no level of its own.
+	if d.depth++; d.depth > deepest+1 {
 		return nil, errDamaged
 	}
-	defer func() { d.depth-- }()
+	if d.values++; d.values > mostValues {
+		return nil, errTooMany
+	}
 	if err := d.align(alignment(signature[0])); err != nil {
 		return nil, err
 	}

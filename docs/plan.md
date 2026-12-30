@@ -54,11 +54,9 @@ The system calls, sockets and firewall rule have passed their trial on a real ma
 
 Also done: applications no longer see the connections of others in `/proc/net`, and network cards with their hardware addresses only with the new permission `network.interfaces`. The user chose both. They have not had their trial on a real machine yet.
 
-Left, in the order of `audit.md`, together with tests that attack:
+Also done: fuzzing the message bus filter, the protocols, the portal and the requests to the daemon. What it and the review for it found is listed in `design.md` under "Hostile input", and is fixed. It has not had its trial on a real machine yet.
 
-1. Fuzzing the message bus filter, the protocols and the portal.
-
-This comes next, before Firefox has had to deal with the whole internet for long.
+With that, nothing of step 5 is left but the two trials.
 
 ## 6. A second distribution
 

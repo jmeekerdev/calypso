@@ -9,6 +9,7 @@ Run these inside `nix develop`, because Go is not installed on the machine:
 - `go test -race ./...`
 - `golangci-lint run` (cyclomatic complexity up to 12, US spelling)
 - `nix build .#checks.x86_64-linux.application -L`, and the same with `firefox`, `sound`, `update` and `video` (VM tests, about half a minute each, and they can run side by side; Nix sees new files only after `git add`)
+- `go test ./internal/busfilter -run '^$' -fuzz '^FuzzConversations$' -fuzztime 1m` (after changes to code that reads what others send; `grep -r 'func Fuzz' internal` lists all targets)
 - `CGO_ENABLED=0 go build -o bin/ ./cmd/...`
 
 ## Rules

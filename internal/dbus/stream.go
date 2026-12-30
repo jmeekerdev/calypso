@@ -29,10 +29,10 @@ func Pack(m Message) (Packet, error) {
 	return Packet{Message: m, Content: body.data}, err
 }
 
-// Values decodes the content.
+// Values decodes the content, which must have nothing else.
 func (p Packet) Values() ([]any, error) {
 	d := decoder{data: p.Content, order: order}
-	return d.decodeAll(string(p.Signature))
+	return d.complete(string(p.Signature))
 }
 
 // Replace encodes other values in place of the content. The files stay.

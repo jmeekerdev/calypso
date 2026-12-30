@@ -56,7 +56,7 @@ func TestApplicationsCallOnlyWhatTheyMayKnow(t *testing.T) {
 func TestMethodsOfTheBus(t *testing.T) {
 	denied, unowned := "org.freedesktop.DBus.Error.AccessDenied", "org.freedesktop.DBus.Error.NameHasNoOwner"
 	for _, test := range []struct{ member, value, problem string }{
-		{"GetId", "", ""}, {"AddMatch", "type='signal'", ""}, {"AddMatch", "eavesdrop='true'", denied},
+		{"GetId", "", ""}, {"AddMatch", "type='signal'", ""}, {"AddMatch", "eavesdrop='true'", denied}, {"AddMatch", "", denied},
 		{"RequestName", "org.example.App", ""}, {"RequestName", portal, denied}, {"RequestName", "org.example", denied}, {"RequestName", "", denied},
 		{"GetNameOwner", portal, ""}, {"GetNameOwner", driver, ""}, {"GetNameOwner", "org.kde.kwalletd", unowned},
 		{"GetConnectionCredentials", ":1.3", unowned}, {"GetConnectionUnixProcessID", ":1.2", ""},
@@ -200,5 +200,12 @@ func TestFollowsOwners(t *testing.T) {
 	}
 	if _, pass := change(":1.8", ":1.8", ""); pass {
 		t.Error("the application learns about others")
+	}
+}
+
+func TestSignalsReachOurPortalInstead(t *testing.T) {
+	p := packet(t, dbus.Message{Kind: dbus.Signal, Path: "/", Interface: "x.Y", Member: "Do", Destination: portal, Quiet: true})
+	if pass, _ := testFilter().outgoing(p); !pass || p.Destination != ours {
+		t.Errorf("the signal goes to %q", p.Destination)
 	}
 }

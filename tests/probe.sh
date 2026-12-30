@@ -64,6 +64,11 @@ echo "interfaces=$(ip -o link 2>/dev/null | wc -l)"
 try graphics test -e /dev/dri/renderD128
 try portal starts org.freedesktop.portal.Desktop
 echo "portal-process=$(bus GetConnectionUnixProcessID s org.freedesktop.portal.Desktop 2>/dev/null | cut -d" " -f2)"
+# The bus lets this small message pass, whose nested structures would take a lot of memory in the portal.
+open=$(printf '(%.0s' $(seq 31)) close=$(printf ')%.0s' $(seq 31))
+# shellcheck disable=SC2046 # Each number is an argument.
+echo "crowded=$(busctl --user call org.freedesktop.portal.Desktop /org/freedesktop/portal/desktop org.freedesktop.portal.Settings ReadAll "a${open}t$close" 34000 $(seq 34000) 2>&1 | tr '\n' ' ')"
+echo "portal-after=$(bus GetConnectionUnixProcessID s org.freedesktop.portal.Desktop 2>/dev/null | cut -d" " -f2)"
 try documents starts org.freedesktop.portal.Documents
 try real-name starts local.calypso.Portal
 try socket says hub/declared.sock

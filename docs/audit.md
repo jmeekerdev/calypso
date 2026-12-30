@@ -35,7 +35,7 @@ The application sandbox is the strongest part of the project, and structurally c
    - The application reaches every service on localhost and the whole local network. The design doc lists this as known.
    - Recommendation: a firewall rule that drops loopback traffic from application UIDs closes most of it cheaply.
 
-4. **The mediators are untested against hostile input.**
+4. **The mediators are untested against hostile input.** Solved: each has a fuzz target, see `design.md`.
    - The VM tests confirm the intended denials: other users' files, mounting, new namespaces and network.
    - No fuzz test covers the D-Bus filter, the PipeWire connection, the Wayland context or the application protocol.
    - The D-Bus filter runs as the user, so a logic error there is an escape to the full account.

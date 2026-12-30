@@ -52,6 +52,10 @@ with subtest("isolated applications reach only our portal"):
     program = machine.succeed(f"readlink /proc/{first['portal-process']}/exe")
     assert "calypso-portal" in program, program
 
+with subtest("a strange call does not end the portal"):
+    assert "too many values" in first["crowded"], first["crowded"]
+    assert first["portal-after"] == first["portal-process"], first
+
 with subtest("the file picker lends what the user picks, and nothing else"):
     answer({"pick": ["/home/alice/picked"]})
     opened = probe("chooser open")

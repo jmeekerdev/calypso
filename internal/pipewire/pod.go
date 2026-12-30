@@ -16,6 +16,8 @@ const (
 const (
 	valueHeader = 8
 	unit        = 8 // Values fill multiples of this many bytes.
+	// deepest is far more than the messages have that we understand.
+	deepest = 16
 )
 
 var errDamaged = errors.New("PipeWire sent a damaged message")
@@ -73,11 +75,14 @@ func fields(data []byte) (numbers []int32, texts []string, err error) {
 	if err != nil || kind != typeStruct {
 		return nil, nil, errDamaged
 	}
-	return read(content)
+	return read(content, 1)
 }
 
 // read takes the values one after the other.
-func read(content []byte) (numbers []int32, texts []string, err error) {
+func read(content []byte, depth int) (numbers []int32, texts []string, err error) {
+	if depth > deepest {
+		return nil, nil, errDamaged
+	}
 	for len(content) > 0 {
 		var kind uint32
 		var item []byte
@@ -90,7 +95,7 @@ func read(content []byte) (numbers []int32, texts []string, err error) {
 		case kind == typeString && len(item) > 0:
 			texts = append(texts, string(item[:len(item)-1]))
 		case kind == typeStruct:
-			innerNumbers, innerTexts, err := read(item)
+			innerNumbers, innerTexts, err := read(item, depth+1)
 			if err != nil {
 				return nil, nil, err
 			}

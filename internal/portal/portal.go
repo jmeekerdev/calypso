@@ -5,11 +5,13 @@ package portal
 
 import (
 	"context"
+	"errors"
 	"os"
 	"strings"
 	"sync"
 
 	"github.com/jmeekerdev/calypso/internal/application"
+	"github.com/jmeekerdev/calypso/internal/crash"
 	"github.com/jmeekerdev/calypso/internal/dbus"
 	"github.com/jmeekerdev/calypso/internal/dialog"
 	"github.com/jmeekerdev/calypso/internal/layout"
@@ -177,8 +179,26 @@ var services = map[string]service{
 	"NetworkMonitor": {3, network, nil, nil},
 }
 
-// Handle answers one call.
-func (p *Portal) Handle(m dbus.Message) (dbus.Answer, error) {
+// Handle answers one call. A crash is logged and must not end the service, which all applications share.
+func (p *Portal) Handle(m dbus.Message) (answer dbus.Answer, err error) {
+	if problem := crash.Contain(func() error {
+		answer, err = p.handle(m)
+		return nil
+	}); problem != nil {
+		p.Log("%s of %s: %v", m.Member, m.Sender, problem)
+		return dbus.Answer{}, errors.New("this has failed")
+	}
+	if after := answer.After; after != nil {
+		answer.After = func() {
+			if problem := crash.Contain(func() error { after(); return nil }); problem != nil {
+				p.Log("%s of %s: %v", m.Member, m.Sender, problem)
+			}
+		}
+	}
+	return answer, err
+}
+
+func (p *Portal) handle(m dbus.Message) (dbus.Answer, error) {
 	c, err := p.identify(context.Background(), m.Sender)
 	if err != nil {
 		return dbus.Answer{}, err

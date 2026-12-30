@@ -106,13 +106,15 @@ func (c *Connection) Serve() error {
 	defer c.stream.Release()
 	for {
 		p, err := c.stream.Receive()
-		if err == nil {
-			p.Body, err = p.Values()
-		}
 		if err != nil {
-			p.Close()
 			c.fail(err)
 			return err
+		}
+		// The bus has let the message pass, so only its sender may suffer from values that we refuse.
+		if p.Body, err = p.Values(); err != nil {
+			c.refuse(p, err)
+			p.Close()
+			continue
 		}
 		switch p.Kind {
 		case Call:
@@ -126,6 +128,20 @@ func (c *Connection) Serve() error {
 			}
 		}
 		p.Close() // Nobody expects files in others.
+	}
+}
+
+// refuse tells whoever waits for a message, on either side, that its values are damaged.
+func (c *Connection) refuse(p Packet, problem error) {
+	failure := Message{Kind: Failure, ErrorName: bus + ".Error.InvalidArgs", Signature: "s", Body: []any{problem.Error()}}
+	switch {
+	case p.Kind == Call && !p.Quiet:
+		failure.ReplyTo, failure.Destination = p.Serial, p.Sender
+		// Sending can wait for the bus, and receiving must not.
+		go func() { _ = c.send(failure) }()
+	case p.Kind == Reply || p.Kind == Failure:
+		failure.ReplyTo = p.ReplyTo
+		c.deliver(failure)
 	}
 }
 

@@ -7,7 +7,6 @@ import (
 	"net"
 	"os"
 	"path/filepath"
-	"runtime/debug"
 	"slices"
 	"sync"
 	"syscall"
@@ -15,6 +14,7 @@ import (
 
 	"github.com/jmeekerdev/calypso/internal/accounts"
 	"github.com/jmeekerdev/calypso/internal/application"
+	"github.com/jmeekerdev/calypso/internal/crash"
 	"github.com/jmeekerdev/calypso/internal/layout"
 	"github.com/jmeekerdev/calypso/internal/mounts"
 	"github.com/jmeekerdev/calypso/internal/peer"
@@ -29,6 +29,10 @@ const (
 	farewell = 2 * time.Second
 	// mostPerUser keeps a user from filling the daemon's tables.
 	mostPerUser = 200
+	// mostConnections also has room for questions about them.
+	mostConnections = 2 * mostPerUser
+	// pause is how long the daemon waits when it cannot accept connections.
+	pause = 100 * time.Millisecond
 )
 
 // Program is a started application.
@@ -64,7 +68,9 @@ type Server struct {
 	stopped bool
 	last    int
 	count   map[string]int
-	running sync.WaitGroup
+	// connections are how many each account has open, also those that may not ask for anything.
+	connections map[uint32]int
+	running     sync.WaitGroup
 	// instances are what runs, by the process that has asked for it.
 	instances map[int]*instance
 }
@@ -91,26 +97,22 @@ func (s *Server) Listen() (*net.UnixListener, error) {
 func (s *Server) Serve(listener *net.UnixListener) error {
 	for {
 		socket, err := listener.AcceptUnix()
-		if err != nil {
+		if errors.Is(err, net.ErrClosed) {
 			return err
+		}
+		if err != nil {
+			// There may be too many open files, which is no reason to end all applications.
+			s.Log("accept a connection: %v", err)
+			time.Sleep(pause)
+			continue
 		}
 		go func() {
 			defer func() { _ = socket.Close() }()
-			if err := contained(func() error { return s.serve(socket) }); err != nil {
+			if err := crash.Contain(func() error { return s.serve(socket) }); err != nil {
 				s.Log("application: %v", err)
 			}
 		}()
 	}
-}
-
-// contained turns a crash into an error. A mistake in answering one user must not take down the daemon, and with it the machine.
-func contained(work func() error) (err error) {
-	defer func() {
-		if problem := recover(); problem != nil {
-			err = fmt.Errorf("crash: %v\n%s", problem, debug.Stack())
-		}
-	}()
-	return work()
 }
 
 // Stop returns once all applications have ended. Without their sessions, they do so by themselves.
@@ -121,9 +123,8 @@ func (s *Server) Stop() {
 	s.running.Wait()
 }
 
-// serve answers a question about applications, or starts one and stays until it has ended.
+// serve finds out who is at the other end, and answers unless they have too many connections.
 func (s *Server) serve(socket *net.UnixConn) error {
-	connection := application.NewConnection(socket)
 	if err := socket.SetReadDeadline(time.Now().Add(answerTime)); err != nil {
 		return err
 	}
@@ -133,6 +134,16 @@ func (s *Server) serve(socket *net.UnixConn) error {
 	}
 	// The pidfd keeps the ID of the process valid until the end.
 	defer func() { _ = client.Process.Close() }()
+	if !s.connect(client.UID) {
+		return fmt.Errorf("the user %d has too many connections", client.UID)
+	}
+	defer s.disconnect(client.UID)
+	return s.answer(socket, client)
+}
+
+// answer is for a question about applications, or starts one and stays until it has ended.
+func (s *Server) answer(socket *net.UnixConn, client peer.Peer) error {
+	connection := application.NewConnection(socket)
 	var request application.Request
 	files, err := connection.Receive(&request)
 	defer func() { application.CloseAll(files) }()
@@ -202,6 +213,28 @@ func (s *Server) identify(client peer.Peer) (accounts.User, error) {
 		return accounts.User{}, err
 	}
 	return user, nil
+}
+
+// connect tells whether an account may have one more connection. If so, disconnect must follow.
+func (s *Server) connect(uid uint32) bool {
+	s.mutex.Lock()
+	defer s.mutex.Unlock()
+	if s.connections[uid] >= mostConnections {
+		return false
+	}
+	if s.connections == nil {
+		s.connections = map[uint32]int{}
+	}
+	s.connections[uid]++
+	return true
+}
+
+func (s *Server) disconnect(uid uint32) {
+	s.mutex.Lock()
+	defer s.mutex.Unlock()
+	if s.connections[uid]--; s.connections[uid] == 0 {
+		delete(s.connections, uid)
+	}
 }
 
 func (s *Server) enter(user, application string) (name string, err error) {
@@ -328,16 +361,18 @@ func (s *Server) launchAt(connection application.Connection, i *instance, at pla
 	if err := s.showCopies(i); err != nil {
 		s.Log("show files to running copies of %s: %v", a.name, err)
 	}
-	if err := s.HideNetwork(); err != nil {
-		return nil, err
-	}
-	if err := s.OpenPorts(at.id, a.application.LocalPorts); err != nil {
-		return nil, errors.Join(err, release())
-	}
-	if i.program, err = s.Launch(started); err != nil {
+	if i.program, err = s.launchProtected(a, at.id, started); err != nil {
 		return nil, errors.Join(err, release())
 	}
 	return release, nil
+}
+
+// launchProtected keeps the application from the network of the machine before it starts.
+func (s *Server) launchProtected(a start, id uint32, started process.Application) (Program, error) {
+	if err := errors.Join(s.HideNetwork(), s.OpenPorts(id, a.application.LocalPorts)); err != nil {
+		return nil, err
+	}
+	return s.Launch(started)
 }
 
 // prepare finds out what the user has of what the application may use, and collects the files for it.

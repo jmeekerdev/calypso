@@ -130,6 +130,18 @@ With `network.client`, applications reach other machines, but not the servers on
 - `network.interfaces` also tells the hardware addresses of the cards and of devices nearby, because the kernel does not separate them from the rest.
 - **Still visible:** the machine's own address of each connection. An IPv6 address can contain the hardware address, unless the system makes private ones.
 
+## Hostile input
+
+Everything that reads what an application says can be attacked through it. These parts matter most: the filter for the message bus and the portal run with all rights of the user, and the daemon with those of root.
+
+- **Fuzz targets** exist for messages and streams of the bus, the filter (raw messages and whole conversations), all methods of the portal, requests to the daemon, and the answers of PipeWire and the desktop. `go test` runs their samples each time, and `-fuzz` searches for new ones. The tests for the filter have their own list of what may pass, so a new method has to be added in both places.
+- **The filter refuses what it cannot read**, instead of leaving it to the bus. It redirects signals to our portal like calls, because those for the public name would reach the portal of the desktop.
+- **A message has at most about a million values.** Nested structures take no space in a message, so 1 MiB of them became more than 150 MiB in memory. The limit leaves room for a picture of 1 MiB in a notification.
+- **A strange message or a crash concerns only its sender.** The portal answers values that it refuses with an error and stays on the bus. It logs crashes and goes on, like the daemon.
+- **The daemon stays when it cannot accept a connection**, for example without free files, because its end would be that of all applications. Each account can have 400 connections.
+
+An application can still use up memory and processor time itself. Nothing limits that so far.
+
 ## On NixOS
 
 ```nix

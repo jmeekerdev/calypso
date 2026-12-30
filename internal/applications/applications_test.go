@@ -208,16 +208,3 @@ func TestOutcomeIsThatOfAShell(t *testing.T) {
 		}
 	}
 }
-
-func TestCrashesAreContained(t *testing.T) {
-	err := contained(func() error {
-		var nothing *places
-		return errors.New(nothing.data)
-	})
-	if err == nil || !strings.Contains(err.Error(), "crash: ") {
-		t.Errorf("got %v", err)
-	}
-	if err := contained(func() error { return nil }); err != nil {
-		t.Error(err)
-	}
-}

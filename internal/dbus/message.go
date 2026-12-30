@@ -115,9 +115,7 @@ func readMessage(r io.Reader) (Message, error) {
 	if err != nil {
 		return m, err
 	}
-	if m.Body, err = d.decodeAll(string(m.Signature)); err == nil && d.position != len(d.data) {
-		err = errDamaged
-	}
+	m.Body, err = d.complete(string(m.Signature))
 	return m, err
 }
 
