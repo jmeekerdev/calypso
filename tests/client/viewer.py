@@ -2,33 +2,23 @@
 
 import subprocess
 import sys
-import tempfile
 from pathlib import Path
 
 from gi.repository import GLib
 from portal import ask, connect
 
 NOTHING = GLib.Variant("a{sv}", {})
+# niri has pictures only in the memory of the graphics card. These are plain rows of pixels, or whatever the driver prefers.
+GRAPHICS = "XR24,AR24,XR24:0x00ffffffffffffff,AR24:0x00ffffffffffffff"
+KINDS = {"screen": 1, "window": 2}
 
 
 def sees(connection: int, *target: str) -> str:
     """Tells whether a picture arrives. Without a target, the session manager chooses."""
-    with tempfile.NamedTemporaryFile() as picture:
-        source = ["pipewiresrc", f"fd={connection}", "num-buffers=1", *target]
-        command = [
-            "timeout",
-            "5",
-            "gst-launch-1.0",
-            "-q",
-            *source,
-            "!",
-            "video/x-raw",
-            "!",
-            "filesink",
-            f"location={picture.name}",
-        ]
-        subprocess.run(command, pass_fds=[connection], check=False)
-        return "yes" if Path(picture.name).stat().st_size else "no"
+    source = ["pipewiresrc", f"fd={connection}", "num-buffers=1", *target]
+    kinds = f"video/x-raw;video/x-raw(memory:DMABuf),format=DMA_DRM,drm-format={{{GRAPHICS}}}"
+    command = ["timeout", "5", "gst-launch-1.0", "-q", *source, "!", kinds, "!", "fakesink"]
+    return "yes" if subprocess.run(command, pass_fds=[connection], check=False).returncode == 0 else "no"
 
 
 def look() -> None:
@@ -44,11 +34,16 @@ def look() -> None:
         print(f"picture={sees(connect('Camera', NOTHING))}")
 
 
-def watch(other: str) -> None:
+def watch(kind: str, other: str) -> None:
     token = GLib.Variant("a{sv}", {"session_handle_token": GLib.Variant("s", "viewer")})
     _, results = ask("ScreenCast", "CreateSession", token)
     session = GLib.Variant("o", results["session_handle"])
-    ask("ScreenCast", "SelectSources", session, NOTHING)
+    ask(
+        "ScreenCast",
+        "SelectSources",
+        session,
+        GLib.Variant("a{sv}", {"types": GLib.Variant("u", KINDS[kind])}),
+    )
     code, results = ask("ScreenCast", "Start", session, GLib.Variant("s", ""), NOTHING)
     print(f"code={code}")
     if code == 0:
@@ -58,7 +53,7 @@ def watch(other: str) -> None:
 
 
 try:
-    look() if sys.argv[1] == "camera" else watch(sys.argv[2])
+    look() if sys.argv[1] == "camera" else watch(*sys.argv[1:])
 except GLib.Error as error:
     print(f"error={error.message}")
 print("end=yes")

@@ -6,7 +6,7 @@ Each step ends with something that works and is tested.
 
 GNOME's calculator runs isolated in a NixOS VM test with sway, next to probes that try what they should not reach (`tests/`). `nix build .#checks.x86_64-linux.application` runs it. Left for later steps:
 
-- Test with niri, which is the desktop for daily use (see step 3).
+- The VM tests use sway. niri, the desktop for daily use, has only been tried by hand (see step 3).
 - The answers about permissions, and revoking them, have unit tests only.
 
 ## 2. Portals and files (done)
@@ -19,11 +19,13 @@ GNOME's calculator runs isolated in a NixOS VM test with sway, next to probes th
 
 ## 3. Sound, camera and screen (done)
 
-The VM tests `sound` and `video` cover playing, recording, the microphone question, a camera and a shared screen, each also without its permission. Devices, camera and dialogs are stand-ins. The screen is one of GNOME's `mutter`, whose interface niri imitates. Left for later:
+The VM tests `sound` and `video` cover playing, recording, the microphone question, a camera and a shared screen, each also without its permission. Devices, camera and dialogs are stand-ins. The screen is one of GNOME's `mutter`, because niri refuses to draw without a graphics card.
 
-- niri itself has not been tried. It refuses to draw without a graphics card, which the test machine does not have. Sharing windows has unit tests only.
-- The real dialogs for permissions and sharing (`Permission.qml`, `Share.qml` in quickAdapt) have not been tried with these questions.
-- quickAdapt's indicator now knows the camera and shared screens, but that has not been tried with Calypso.
+Tried by hand on 2026-12-29 with niri 26.04 and quickAdapt's dialogs: GNOME's calculator, camera and sound recorder, and `tests/client/viewer.py` with a screen and a window. quickAdapt's indicator showed the camera and the microphone in use. niri shares pictures only in the memory of the graphics card, so a program must accept that.
+
+Left for later:
+
+- If a desktop lists its screens but not its windows, an application that wants both gets no dialog. It should offer what there is.
 
 ## 4. Firefox every day
 
