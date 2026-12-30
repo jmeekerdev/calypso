@@ -17,7 +17,7 @@
         programs.calypso.package = nixpkgs.lib.mkDefault self.packages.${system}.default;
       };
 
-      checks.${system} = nixpkgs.lib.genAttrs [ "application" "firefox" "sound" "video" ] (
+      checks.${system} = nixpkgs.lib.genAttrs [ "application" "firefox" "sound" "update" "video" ] (
         name:
         pkgs.testers.runNixOSTest {
           imports = [ (./tests + "/${name}.nix") ];

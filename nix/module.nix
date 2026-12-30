@@ -96,6 +96,16 @@ let
     install -D ${../rules/isolated-access.lua} $out/share/wireplumber/scripts/client/isolated-access.lua
   '';
 
+  update = pkgs.writeShellApplication {
+    name = "calypso-update";
+    runtimeInputs = [
+      config.systemd.package
+      pkgs.coreutils
+      pkgs.findutils
+    ];
+    text = builtins.readFile ./update.sh;
+  };
+
   forEveryone = lib.filterAttrs (_: app: app.users == [ ]) cfg.applications;
   packagesOf =
     user:
@@ -171,10 +181,24 @@ in
       };
     };
 
+    # A switch restarts this whenever the version has changed.
+    systemd.services.calypso-update = {
+      description = "Restarts Calypso after an update, if no application is running";
+      wantedBy = [ "multi-user.target" ];
+      after = [ "calypsod.service" ];
+      serviceConfig = {
+        Type = "oneshot";
+        RemainAfterExit = true;
+        ExecStart = "${lib.getExe update} ${cfg.package}/bin/calypsod";
+      };
+    };
+    # What a service says does not reach whoever switches.
+    system.activationScripts.calypso = "${lib.getExe update} ${cfg.package}/bin/calypsod tell || true";
+
     systemd.services.calypsod = {
       description = "Starts isolated applications";
       wantedBy = [ "multi-user.target" ];
-      # A restart ends all applications, with everything in them that has not been saved.
+      # A restart ends all applications, with everything in them that has not been saved. See calypso-update.
       restartIfChanged = false;
       serviceConfig = {
         Type = "notify";

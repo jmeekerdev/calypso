@@ -74,7 +74,7 @@ programs.calypso = {
 ```
 
 - The module writes `/etc/calypso/policy.json`. The daemon reads it at each start of an application, so changes need no restart.
-- An update does not restart the daemon, because that would end all applications. The new one runs after the next boot.
+- An update restarts the daemon only if no application is running, because that would end them all. Otherwise the switch says so, and `sudo systemctl restart calypso-update` does it later. Until then, a policy with new options starts nothing.
 - The message bus starts `calypso-portal` as a user service with the first call. Without a program for dialogs, every question counts as refused.
 - With PipeWire, the module adds the rules to WirePlumber, and refuses to build without that. They take effect once WirePlumber starts again, such as with the next login.
 - D-Bus services that start something outside `bin` are left out, because they would not be isolated. A menu entry like that stops the build.
