@@ -86,3 +86,15 @@ func alignment(kind byte) int {
 		return 1
 	}
 }
+
+// Types splits a signature into its complete types.
+func (s Signature) Types() (types []Signature, err error) {
+	for rest := string(s); rest != ""; {
+		var first string
+		if first, rest, err = next(rest); err != nil {
+			return nil, err
+		}
+		types = append(types, Signature(first))
+	}
+	return types, nil
+}

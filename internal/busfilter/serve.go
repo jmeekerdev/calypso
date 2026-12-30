@@ -155,10 +155,10 @@ func (l *link) learnOwners() error {
 	all, _ := list[0].([]any)
 	for _, item := range all {
 		name, _ := item.(string)
-		if !l.names.visible(name) {
+		if name = inside(name); !l.names.visible(name) {
 			continue
 		}
-		owner, err := l.ask("GetNameOwner", name)
+		owner, err := l.ask("GetNameOwner", outside(name))
 		var gone dbus.Error
 		if err != nil && !errors.As(err, &gone) {
 			return err

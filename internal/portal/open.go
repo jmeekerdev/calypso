@@ -19,6 +19,8 @@ import (
 	"github.com/jmeekerdev/calypso/internal/policy"
 )
 
+const openInterface = prefix + "OpenURI"
+
 var openURI = map[string]method{
 	"OpenURI":         {"ssa{sv}", (*Portal).openLink},
 	"OpenFile":        {"sha{sv}", (*Portal).openWith},

@@ -13,7 +13,7 @@ import (
 // answers are what the bus in these tests says, which knows a portal and somebody hidden.
 var answers = map[string]dbus.Message{
 	"Hello": {Signature: "s", Body: []any{":1.7"}}, "AddMatch": {},
-	"ListNames":    {Signature: "as", Body: []any{[]any{driver, portal, "org.kde.kwalletd"}}},
+	"ListNames":    {Signature: "as", Body: []any{[]any{driver, portal, ours, "org.kde.kwalletd"}}},
 	"GetNameOwner": {Signature: "s", Body: []any{":1.2"}},
 }
 

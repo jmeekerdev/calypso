@@ -27,6 +27,8 @@ const (
 type request struct {
 	caller caller
 	cancel context.CancelFunc
+	// stays is for programs like xdg-open, which do not wait for the decision. The question ends with the application instead.
+	stays bool
 }
 
 var tokenForm = regexp.MustCompile(`^[A-Za-z0-9_]{1,100}$`)
@@ -41,13 +43,17 @@ func (p *Portal) ask(c call, options map[string]any, decide func(context.Context
 		return dbus.Answer{}, err
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	if err := p.begin(path, &request{caller: c.caller, cancel: cancel}); err != nil {
+	stays := c.Interface == openInterface && c.caller.isolated()
+	if err := p.begin(path, &request{caller: c.caller, cancel: cancel, stays: stays}); err != nil {
 		cancel()
 		return dbus.Answer{}, err
 	}
 	answer, err := one("o", path)
 	answer.After = func() {
 		defer cancel()
+		if stays {
+			go cancelAfter(ctx, func() bool { return p.runs(c.caller.shared.Instance) }, cancel)
+		}
 		r, err := decide(ctx)
 		closed := ctx.Err() != nil // By the application, which then expects nothing more.
 		p.end(path)
@@ -124,7 +130,7 @@ func (p *Portal) forget(sender string) {
 	p.mutex.Lock()
 	defer p.mutex.Unlock()
 	for _, r := range p.requests {
-		if r.caller.sender == sender {
+		if r.caller.sender == sender && !r.stays {
 			r.cancel()
 		}
 	}

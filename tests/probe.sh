@@ -10,6 +10,8 @@ connects() { (exec 3<>"/dev/tcp/127.0.0.1/$1"); }
 listens() { timeout 1 nc -l 127.0.0.1 "$1"; [ $? -eq 124 ]; }
 mentions_user() { env | grep -q alice; }
 sees_others() { [ -e /proc/1 ]; }
+bus() { busctl --user call org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus "$@"; }
+starts() { bus StartServiceByName su "$1" 0; }
 
 echo "uid=$(id -u)"
 echo "home=$HOME"
@@ -29,5 +31,9 @@ try others sees_others
 try connect connects 8080
 try listen listens 8081
 try graphics test -e /dev/dri/renderD128
+try portal starts org.freedesktop.portal.Desktop
+echo "portal-process=$(bus GetConnectionUnixProcessID s org.freedesktop.portal.Desktop 2>/dev/null | cut -d" " -f2)"
+try documents starts org.freedesktop.portal.Documents
+try real-name starts local.calypso.Portal
 try argument cat "${1:-/nonexistent}"
 echo "end=yes"

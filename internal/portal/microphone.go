@@ -99,7 +99,9 @@ func (p *Portal) listen(name string, l listener) (first, dismissed bool) {
 func (p *Portal) askToRecord(c caller) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	go p.cancelWithout(ctx, c.shared.Application, cancel)
+	go cancelAfter(ctx, func() bool {
+		return slices.ContainsFunc(p.listeners(c.shared.Application), func(l listener) bool { return p.runs(l.instance) })
+	}, cancel)
 	allowed, err := p.askFor(ctx, c, policy.Microphone)
 	if err != nil && !errors.Is(err, dialog.ErrClosed) && ctx.Err() == nil {
 		p.Log("ask about the microphone for %s: %v", c.key(), err)
@@ -116,8 +118,8 @@ func (p *Portal) askToRecord(c caller) {
 	}
 }
 
-// cancelWithout closes a question once no instance of the application runs anymore.
-func (p *Portal) cancelWithout(ctx context.Context, name string, cancel func()) {
+// cancelAfter closes a question once its application does not run anymore.
+func cancelAfter(ctx context.Context, runs func() bool, cancel func()) {
 	ticker := time.NewTicker(lookAgain)
 	defer ticker.Stop()
 	for {
@@ -125,7 +127,7 @@ func (p *Portal) cancelWithout(ctx context.Context, name string, cancel func()) 
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			if !slices.ContainsFunc(p.listeners(name), func(l listener) bool { return p.runs(l.instance) }) {
+			if !runs() {
 				cancel()
 				return
 			}

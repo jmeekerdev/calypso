@@ -3,6 +3,7 @@ package portal
 import (
 	"context"
 	"encoding/json"
+	"encoding/xml"
 	"errors"
 	"fmt"
 	"os"
@@ -11,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/jmeekerdev/calypso/internal/application"
 	"github.com/jmeekerdev/calypso/internal/dbus"
@@ -450,5 +452,50 @@ func TestOnlyKnownCallersAreServed(t *testing.T) {
 	m := dbus.Message{Sender: fmt.Sprintf(":1.%d", plainPID), Path: desktopPath, Interface: busName + ".Properties", Member: "Get", Signature: "ss", Body: []any{prefix + "FileChooser", "version"}}
 	if answer, err := d.Handle(m); err != nil || answer.Values[0] != dbus.Uint32Variant(4) {
 		t.Errorf("got %+v, %v", answer, err)
+	}
+}
+
+func TestQuestionsAboutLinksStayUntilTheApplicationEnds(t *testing.T) {
+	d := newDesktop(t)
+	runs := make(chan bool, 1)
+	runs <- true
+	d.Running = func(string) (application.Shared, error) {
+		select {
+		case <-runs:
+			return d.shared[otherPID], nil
+		default:
+			return application.Shared{}, nil
+		}
+	}
+	answer, err := d.Handle(dbus.Message{Sender: fmt.Sprintf(":1.%d", otherPID), Path: desktopPath, Interface: openInterface, Member: "OpenURI", Signature: "ssa{sv}", Body: []any{"", "https://example.org", options(nil)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan struct{})
+	go func() {
+		answer.After()
+		close(done)
+	}()
+	d.Notice(dbus.Message{Interface: busName, Member: "NameOwnerChanged", Signature: "sss", Body: []any{fmt.Sprintf(":1.%d", otherPID), "x", ""}})
+	select {
+	case <-done:
+		t.Error("the question is gone while the application runs")
+	case <-time.After(lookAgain / 2):
+	}
+	<-done
+}
+
+func TestTellsWhatMethodsTake(t *testing.T) {
+	d := newDesktop(t)
+	for path, want := range map[dbus.ObjectPath]bool{desktopPath: true, "/": false} {
+		answer, err := d.Handle(dbus.Message{Sender: fmt.Sprintf(":1.%d", notesPID), Path: path, Interface: introspectable, Member: "Introspect"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		text := answer.Values[0].(string)
+		method := `<method name="OpenURI"><arg type="s" direction="in"/><arg type="s" direction="in"/><arg type="a{sv}" direction="in"/></method>`
+		if strings.Contains(text, method) != want || xml.Unmarshal([]byte(text), new(struct{})) != nil {
+			t.Errorf("%s: %s", path, text)
+		}
 	}
 }

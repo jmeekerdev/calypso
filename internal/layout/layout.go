@@ -3,14 +3,14 @@ package layout
 
 import "github.com/jmeekerdev/calypso/internal/brand"
 
-// Dir has our own programs. On NixOS, they will be in the store instead.
-var Dir = "/usr/lib/" + brand.Name
+// Starter is the program that stands in place of those that are started with isolation.
+var Starter = brand.Name + "-run"
 
-// Application is the program that stands in place of those that are started with isolation.
-var Application = Dir + "/run"
+// Portal is what our portal is called on the message bus. The desktop has its own, under the public name.
+var Portal = "local." + brand.Name + ".Portal"
 
-// Dialog shows a question or the file picker.
-const Dialog = "/usr/bin/quickadapt-dialog"
+// PublicPortal is the name that toolkits know. The filter leads isolated applications from there to ours.
+const PublicPortal = "org.freedesktop.portal.Desktop"
 
 // Confine is the argument with which the daemon starts itself to isolate a program.
 const Confine = "confine"

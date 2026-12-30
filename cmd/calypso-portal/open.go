@@ -9,7 +9,7 @@ import (
 
 	"github.com/jmeekerdev/calypso/internal/application"
 	"github.com/jmeekerdev/calypso/internal/dbus"
-	"github.com/jmeekerdev/calypso/internal/portal"
+	"github.com/jmeekerdev/calypso/internal/layout"
 )
 
 // opener is how programs call the command that opens files and links.
@@ -54,7 +54,7 @@ func ask(bus *dbus.Connection, target string) error {
 	if _, err := bus.Greet(ctx); err != nil {
 		return err
 	}
-	if err := bus.Follow(ctx, "type='signal',sender='"+portal.Name+"',interface='org.freedesktop.portal.Request'"); err != nil {
+	if err := bus.Follow(ctx, "type='signal',sender='"+layout.PublicPortal+"',interface='org.freedesktop.portal.Request'"); err != nil {
 		return err
 	}
 	call, err := request(target)
@@ -67,7 +67,7 @@ func ask(bus *dbus.Connection, target string) error {
 
 func request(target string) (dbus.Message, error) {
 	call := dbus.Message{
-		Destination: portal.Name, Path: "/org/freedesktop/portal/desktop", Interface: "org.freedesktop.portal.OpenURI",
+		Destination: layout.PublicPortal, Path: "/org/freedesktop/portal/desktop", Interface: "org.freedesktop.portal.OpenURI",
 		Member: "OpenURI", Signature: "ssa{sv}", Body: []any{"", target, []any{}},
 	}
 	path, isFile := application.FromLink(target)

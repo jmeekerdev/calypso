@@ -21,14 +21,15 @@ import (
 	"github.com/jmeekerdev/calypso/internal/watch"
 )
 
-func serve() error {
+// serve shows questions with a program for dialogs.
+func serve(dialogProgram string) error {
 	home, runtimeDir := os.Getenv("HOME"), os.Getenv("XDG_RUNTIME_DIR")
 	if home == "" || runtimeDir == "" {
 		return errors.New("this runs only in the session of a user")
 	}
 	config, cache := directory("XDG_CONFIG_HOME", home, ".config"), directory("XDG_CACHE_HOME", home, ".cache")
 	directories := menu.Directories(os.Getenv)
-	dialogs := &dialog.Opener{Program: layout.Dialog, Directory: runtimeDir}
+	dialogs := &dialog.Opener{Program: dialogProgram, Directory: runtimeDir}
 	desktop := portal.Known(os.Getenv("XDG_CURRENT_DESKTOP"))
 	p := &portal.Portal{
 		Desktop: desktop,
@@ -70,7 +71,7 @@ func join(bus *dbus.Connection) error {
 			return err
 		}
 	}
-	return errors.Join(bus.Own(ctx, portal.PermissionStore), bus.Own(ctx, portal.Name))
+	return bus.Own(ctx, layout.Portal)
 }
 
 func address(runtimeDir string) string {
@@ -84,10 +85,10 @@ func directory(variable, home, usual string) string {
 	return filepath.Join(home, usual)
 }
 
-// isStarter recognizes the program that stands in place of isolated ones.
+// isStarter recognizes the program that stands in place of isolated ones, also one from before an update.
 func isStarter(pid int) bool {
 	path, err := os.Readlink(fmt.Sprintf("/proc/%d/exe", pid))
-	return err != nil || strings.TrimSuffix(path, " (deleted)") == layout.Application
+	return err != nil || strings.TrimSuffix(filepath.Base(path), " (deleted)") == layout.Starter
 }
 
 // start gives the program a session of its own, so that it stays when this one ends.

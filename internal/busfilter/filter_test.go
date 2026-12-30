@@ -6,9 +6,12 @@ import (
 	"testing"
 
 	"github.com/jmeekerdev/calypso/internal/dbus"
+	"github.com/jmeekerdev/calypso/internal/layout"
 )
 
-const portal = "org.freedesktop.portal.Desktop"
+const portal = layout.PublicPortal
+
+var ours = layout.Portal
 
 // packet has a text as its only value.
 func packet(t *testing.T, m dbus.Message, values ...any) *dbus.Packet {
@@ -33,8 +36,8 @@ func testFilter() *filter {
 
 func TestApplicationsCallOnlyWhatTheyMayKnow(t *testing.T) {
 	for destination, want := range map[string]bool{
-		portal: true, "org.freedesktop.portal": true, ":1.2": true, ":1.7": true, "org.example.App": true, "org.example.App.Part": true,
-		"org.example.Application": false, "org.example": false, "org.freedesktop.portals": false, "org.freedesktop.secrets": false, ":1.3": false, "": false,
+		portal: true, ":1.2": true, ":1.7": true, "org.example.App": true, "org.example.App.Part": true,
+		"org.example.Application": false, "org.example": false, "org.freedesktop.portal": false, "org.freedesktop.portal.Documents": false, ours: false, "org.freedesktop.secrets": false, ":1.3": false, "": false,
 	} {
 		p := packet(t, dbus.Message{Kind: dbus.Call, Path: "/", Member: "Do", Destination: destination, Serial: 9, Sender: "forged"})
 		pass, answer := testFilter().outgoing(p)
@@ -57,6 +60,7 @@ func TestMethodsOfTheBus(t *testing.T) {
 		{"RequestName", "org.example.App", ""}, {"RequestName", portal, denied}, {"RequestName", "org.example", denied}, {"RequestName", "", denied},
 		{"GetNameOwner", portal, ""}, {"GetNameOwner", driver, ""}, {"GetNameOwner", "org.kde.kwalletd", unowned},
 		{"GetConnectionCredentials", ":1.3", unowned}, {"GetConnectionUnixProcessID", ":1.2", ""},
+		{"GetNameOwner", ours, unowned}, {"GetNameOwner", "org.freedesktop.portal.Documents", unowned},
 		{"StartServiceByName", "org.kde.kwalletd", "org.freedesktop.DBus.Error.ServiceUnknown"},
 		{"UpdateActivationEnvironment", "", denied}, {"BecomeMonitor", "", denied}, {"GetMachineId", "", denied}, {"Hello", "", denied},
 	} {
@@ -98,7 +102,7 @@ func TestAnswersFindTheirWayBack(t *testing.T) {
 			t.Fatal("a call does not pass")
 		}
 	}
-	list := []any{driver, ":1.7", ":1.3", portal, ":1.2", "org.kde.kwalletd", "org.example.App"}
+	list := []any{driver, ":1.7", ":1.3", portal, ":1.4", ours, ":1.2", "org.kde.kwalletd", "org.example.App"}
 	answer := packet(t, dbus.Message{Kind: dbus.Reply, ReplyTo: call.Serial, Sender: driver, Destination: ":1.7", Signature: "as"}, list)
 	if !f.incoming(answer) || answer.ReplyTo != 40 {
 		t.Fatalf("the answer became %+v", answer)
@@ -162,18 +166,39 @@ func TestSignals(t *testing.T) {
 	}
 }
 
+func TestOurPortalStandsInForThatOfTheDesktop(t *testing.T) {
+	call := packet(t, dbus.Message{Kind: dbus.Call, Path: "/", Member: "Do", Destination: portal})
+	if pass, _ := testFilter().outgoing(call); !pass || call.Destination != ours {
+		t.Errorf("the call goes to %q", call.Destination)
+	}
+	rule := "type='signal',sender='%',arg0='x'"
+	for member, value := range map[string]string{"GetNameOwner": "%", "StartServiceByName": "%", "AddMatch": rule, "RemoveMatch": rule} {
+		p := packet(t, dbus.Message{Kind: dbus.Call, Path: "/", Member: member, Destination: driver}, strings.ReplaceAll(value, "%", portal))
+		if pass, _ := testFilter().outgoing(p); !pass || firstText(*p) != strings.ReplaceAll(value, "%", ours) {
+			t.Errorf("%s asks for %q", member, firstText(*p))
+		}
+	}
+}
+
 func TestFollowsOwners(t *testing.T) {
 	f := testFilter()
-	change := func(name, before, after string) bool {
-		return f.incoming(packet(t, dbus.Message{Kind: dbus.Signal, Path: "/", Sender: driver, Member: "NameOwnerChanged"}, name, before, after))
+	change := func(name, before, after string) (string, bool) {
+		p := packet(t, dbus.Message{Kind: dbus.Signal, Path: "/", Sender: driver, Member: "NameOwnerChanged"}, name, before, after)
+		pass := f.incoming(p)
+		return firstText(*p), pass
 	}
-	if !change(portal, ":1.2", "") || f.knows(":1.2") {
-		t.Error("a portal that is gone is still known")
+	if name, pass := change(ours, ":1.2", ""); !pass || name != portal || f.knows(":1.2") {
+		t.Errorf("a portal that is gone is still known, as %q", name)
 	}
-	if !change(portal, "", ":1.9") || !f.knows(":1.9") {
-		t.Error("a new portal is not known")
+	if name, pass := change(ours, "", ":1.9"); !pass || name != portal || !f.knows(":1.9") {
+		t.Errorf("a new portal is not known, but %q", name)
 	}
-	if change("org.kde.kwalletd", "", ":1.8") || f.knows(":1.8") || change(":1.8", ":1.8", "") {
+	for _, hidden := range []string{portal, "org.freedesktop.portal.Documents", "org.kde.kwalletd"} {
+		if _, pass := change(hidden, "", ":1.8"); pass || f.knows(":1.8") {
+			t.Errorf("the application learns about %s", hidden)
+		}
+	}
+	if _, pass := change(":1.8", ":1.8", ""); pass {
 		t.Error("the application learns about others")
 	}
 }

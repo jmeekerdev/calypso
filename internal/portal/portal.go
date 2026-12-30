@@ -1,6 +1,6 @@
 // Package portal lets applications ask for something outside of their isolation. People decide about it in dialogs.
 //
-// It implements the interfaces of the XDG desktop portal, which most toolkits know, and also serves programs without isolation.
+// It implements the interfaces of the XDG desktop portal, which most toolkits know. The filter for the message bus leads isolated applications to it.
 package portal
 
 import (
@@ -16,9 +16,6 @@ import (
 	"github.com/jmeekerdev/calypso/internal/pipewire"
 	"github.com/jmeekerdev/calypso/internal/policy"
 )
-
-// Name is what the service is called on the message bus.
-const Name = "org.freedesktop.portal.Desktop"
 
 const (
 	desktopPath = dbus.ObjectPath("/org/freedesktop/portal/desktop")
@@ -192,6 +189,8 @@ func (p *Portal) Handle(m dbus.Message) (dbus.Answer, error) {
 		}
 	case busName + ".Properties":
 		return p.readProperties(m)
+	case introspectable:
+		return describe(m)
 	case requestInterface:
 		return p.closeRequest(m)
 	case sessionInterface:

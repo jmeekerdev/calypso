@@ -4,7 +4,7 @@ Calypso isolates desktop applications on Linux, in the way that phones do. Each 
 
 It works on applications that your distribution has installed. There is no package format of its own.
 
-**Status:** under construction, and not ready for daily use. On NixOS, simple graphical applications run isolated. Portals, sound and camera are not connected yet.
+**Status:** under construction, and not ready for daily use. On NixOS, simple graphical applications run isolated, and can ask for files and open links. Sound and camera are not connected yet.
 
 - [docs/design.md](docs/design.md): how it works, and what is decided
 - [docs/plan.md](docs/plan.md): what comes next

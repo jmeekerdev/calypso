@@ -2,6 +2,7 @@
   config,
   lib,
   pkgs,
+  utils,
   ...
 }:
 let
@@ -58,6 +59,14 @@ let
 
   forEveryone = lib.filterAttrs (_: app: app.users == [ ]) cfg.applications;
   packagesOf = user: lib.attrValues (lib.filterAttrs (name: _: lib.elem user cfg.applications.${name}.users) isolated);
+  # The user's message bus starts the portal with the first call.
+  portalName = "local.calypso.Portal";
+  portalActivation = pkgs.writeTextDir "share/dbus-1/services/${portalName}.service" ''
+    [D-BUS Service]
+    Name=${portalName}
+    Exec=${pkgs.coreutils}/bin/false
+    SystemdService=calypso-portal.service
+  '';
   installed = map (p: "${p}") config.environment.systemPackages;
 in
 {
@@ -66,6 +75,11 @@ in
     package = mkOption {
       type = types.package;
       description = "The package with Calypso itself.";
+    };
+    dialog = mkOption {
+      type = types.str;
+      default = "quickadapt-dialog";
+      description = "The program that shows questions and the file picker. A name without a path is looked up where the user has programs.";
     };
     applications = mkOption {
       type = types.attrsOf application;
@@ -91,6 +105,23 @@ in
     users.users = lib.genAttrs (lib.unique (lib.concatMap (app: app.users) (lib.attrValues cfg.applications))) (
       user: { packages = packagesOf user; }
     );
+
+    services.dbus.packages = [ portalActivation ];
+    systemd.user.services.calypso-portal = {
+      description = "Answers isolated applications that ask for files, links and settings";
+      # It starts other applications, which it finds where the user does.
+      enableDefaultPath = false;
+      serviceConfig = {
+        Type = "dbus";
+        BusName = portalName;
+        ExecStart = utils.escapeSystemdExecArgs [
+          "${cfg.package}/bin/calypso-portal"
+          cfg.dialog
+        ];
+        # Those applications stay when it ends.
+        KillMode = "process";
+      };
+    };
 
     systemd.services.calypsod = {
       description = "Starts isolated applications";

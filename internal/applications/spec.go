@@ -23,8 +23,8 @@ type places struct {
 	sound string
 }
 
-// usePortals tells GTK and Qt to ask the user's desktop for files, links and settings.
-var usePortals = []string{"GTK_USE_PORTAL=1", "GDK_DEBUG=portals", "QT_QPA_PLATFORMTHEME=xdgdesktopportal"}
+// usePortals tells GTK, Qt and xdg-open to ask the user's desktop for files, links and settings.
+var usePortals = []string{"GTK_USE_PORTAL=1", "GDK_DEBUG=portals", "QT_QPA_PLATFORMTHEME=xdgdesktopportal", "NIXOS_XDG_OPEN_USE_PORTAL=1"}
 
 // ways lead the application to each socket.
 var ways = map[string]struct {

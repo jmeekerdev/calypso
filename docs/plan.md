@@ -9,18 +9,19 @@ GNOME's calculator runs isolated in a NixOS VM test with sway, next to probes th
 - Test with niri, which is the desktop for daily use.
 - The answers about permissions, and revoking them, have unit tests only.
 
-## 2. Portals and files
+## 2. Portals and files (done)
 
-- `calypso-portal` runs next to the present portals (see the first open question).
-- The dialogs in `dialogs/` are written for quickAdapt's shell and import parts of it. They belong either there or here.
-- `layout.Dialog`, `layout.Application`, `/usr/bin` and `/usr/share` are still fixed paths in several places.
-- The NixOS package does not contain `calypso-portal` yet.
+`calypso-portal` runs next to the desktop's own portal. The VM test covers picking and saving files, links, and that applications reach no other portal. It uses a stand-in for the dialogs. The real ones are in quickAdapt (`quickadapt-dialog`), and were tried once in a VM with sway. Left for later:
+
+- Applications are always dark with quickAdapt, because the portal reads `~/.config/appearance`, which quickAdapt does not write. The desktop's own portal could tell instead.
+- Notifications, and opening files with other applications, have unit tests only.
+- Input methods (Fcitx, IBus) have portals of their own, which applications cannot reach.
 
 ## 3. Sound, camera and screen
 
 - Install `rules/` through NixOS's WirePlumber options, and check them against its version.
 - `/usr/bin/pipewire-pulse` in `applications/sound.go` needs a path from the policy.
-- `dialogs/Permission.qml` and `rules/isolated-access.lua` already know the camera.
+- quickAdapt's `shell/dialog/Permission.qml` and `rules/isolated-access.lua` already know the camera.
 - quickAdapt's indicator misses the camera and shared screens. The fix is in `~/devel/compnix/.bridge/quickadapt-indicator.patch`, not yet in that repository.
 
 ## 4. Firefox every day
@@ -53,6 +54,5 @@ X11 applications (the path of `xwayland-satellite` is still fixed, and `packages
 
 ## Open questions
 
-1. **Portals:** both `calypso-portal` and `xdg-desktop-portal` want the name `org.freedesktop.portal.Desktop`. Recommended: ours takes a name of its own, and the message bus filter leads isolated applications to it, so everything else on the desktop stays as it is. Untested.
-2. **Microphone question:** the rules for WirePlumber ask through the permission store, whose name `xdg-permission-store` already has. This needs another way, or a name of our own.
-3. **License:** none has been chosen. One is needed before publishing.
+1. **Microphone question:** the rules for WirePlumber ask through the permission store, whose name `xdg-permission-store` already has. This needs another way, or a name of our own. Until then, `calypso-portal` does not take that name, and nothing asks for the microphone.
+2. **License:** none has been chosen. One is needed before publishing.

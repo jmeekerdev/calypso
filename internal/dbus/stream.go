@@ -35,6 +35,15 @@ func (p Packet) Values() ([]any, error) {
 	return d.decodeAll(string(p.Signature))
 }
 
+// Replace encodes other values in place of the content. The files stay.
+func (p *Packet) Replace(signature Signature, values []any) error {
+	other, err := Pack(Message{Signature: signature, Body: values})
+	if err == nil {
+		p.Signature, p.Content = signature, other.Content
+	}
+	return err
+}
+
 // Close releases the files.
 func (p Packet) Close() {
 	for _, file := range p.Files {

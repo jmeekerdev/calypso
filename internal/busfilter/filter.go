@@ -1,11 +1,11 @@
 package busfilter
 
 import (
-	"slices"
 	"strings"
 	"sync"
 
 	"github.com/jmeekerdev/calypso/internal/dbus"
+	"github.com/jmeekerdev/calypso/internal/layout"
 )
 
 // request is a call of the application that the bus has not answered yet.
@@ -88,6 +88,9 @@ func (f *filter) outgoing(p *dbus.Packet) (pass bool, answer *dbus.Message) {
 			}
 			return false, answer
 		}
+		if translate(p) != nil {
+			return false, nil
+		}
 	case dbus.Reply, dbus.Failure:
 		if !f.answers(question{p.Destination, p.ReplyTo}) {
 			return false, nil
@@ -101,6 +104,33 @@ func (f *filter) outgoing(p *dbus.Packet) (pass bool, answer *dbus.Message) {
 	}
 	f.number(p, list)
 	return true, nil
+}
+
+// translate leads a call that is allowed from the public portal to ours.
+func translate(p *dbus.Packet) error {
+	if p.Destination != driver {
+		p.Destination = outside(p.Destination)
+		return nil
+	}
+	switch methods[p.Member] {
+	case matching, knowing:
+		return replaceFirst(p, strings.ReplaceAll(firstText(*p), layout.PublicPortal, layout.Portal))
+	default:
+		return nil
+	}
+}
+
+// replaceFirst changes the first value, if it is another text.
+func replaceFirst(p *dbus.Packet, text string) error {
+	if firstText(*p) == text {
+		return nil
+	}
+	values, err := p.Values()
+	if err != nil {
+		return err
+	}
+	values[0] = text
+	return p.Replace(p.Signature, values)
 }
 
 // answers takes the question away, because there is only one answer.
@@ -196,7 +226,7 @@ func (f *filter) incoming(p *dbus.Packet) bool {
 		return true
 	case dbus.Signal:
 		if p.Sender == driver {
-			return f.takeNews(*p)
+			return f.takeNews(p)
 		}
 		return f.knows(p.Sender)
 	default:
@@ -218,18 +248,18 @@ func (f *filter) takeAnswer(p *dbus.Packet) bool {
 		return false
 	}
 	list, _ := values[0].([]any)
-	list = slices.DeleteFunc(list, func(name any) bool {
-		text, _ := name.(string)
-		return !f.knows(text)
-	})
-	m := p.Message
-	m.Signature, m.Body = "as", []any{list}
-	*p, err = dbus.Pack(m)
-	return err == nil
+	visible := []any{}
+	for _, item := range list {
+		name, _ := item.(string)
+		if name = inside(name); f.knows(name) {
+			visible = append(visible, name)
+		}
+	}
+	return p.Replace("as", []any{visible}) == nil
 }
 
 // takeNews also keeps track of who has the visible names. Libraries often talk to them directly.
-func (f *filter) takeNews(p dbus.Packet) bool {
+func (f *filter) takeNews(p *dbus.Packet) bool {
 	switch p.Member {
 	case "NameAcquired", "NameLost":
 		return p.Destination == f.self
@@ -240,9 +270,9 @@ func (f *filter) takeNews(p dbus.Packet) bool {
 		}
 		name, _ := values[0].(string)
 		owner, _ := values[2].(string)
-		if f.names.visible(name) {
+		if name = inside(name); f.names.visible(name) {
 			f.setOwner(name, owner)
-			return true
+			return replaceFirst(p, name) == nil
 		}
 		return f.knows(name)
 	default:

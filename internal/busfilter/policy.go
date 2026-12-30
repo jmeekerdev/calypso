@@ -1,14 +1,17 @@
 // Package busfilter stands between an isolated application and the message bus of its user.
-// The application reaches the portals and its own names there, and learns nothing about others.
+// The application reaches our portal and its own names there, and learns nothing about others.
 package busfilter
 
 import (
 	"slices"
 	"strings"
+
+	"github.com/jmeekerdev/calypso/internal/layout"
 )
 
 const (
-	driver        = "org.freedesktop.DBus"
+	driver = "org.freedesktop.DBus"
+	// portals is what the names of their interfaces begin with.
 	portals       = "org.freedesktop.portal"
 	notifications = "org.freedesktop.Notifications"
 )
@@ -21,7 +24,28 @@ func (n names) own(name string) bool {
 }
 
 // visible tells whether the application may know who has a name.
-func (n names) visible(name string) bool { return within(name, portals) || n.own(name) }
+// Portals of the desktop are not: they would take it for a program without isolation.
+func (n names) visible(name string) bool { return name == layout.PublicPortal || n.own(name) }
+
+// outside is what the bus calls a name of the application's view.
+func outside(name string) string {
+	if name == layout.PublicPortal {
+		return layout.Portal
+	}
+	return name
+}
+
+// inside is the opposite. The desktop's own portal has no name there.
+func inside(name string) string {
+	switch name {
+	case layout.Portal:
+		return layout.PublicPortal
+	case layout.PublicPortal:
+		return ""
+	default:
+		return name
+	}
+}
 
 func within(name, parent string) bool {
 	rest, ok := strings.CutPrefix(name, parent)
@@ -41,9 +65,9 @@ const (
 )
 
 var methods = map[string]access{
-	"GetId": free, "Ping": free, "Introspect": free, "Get": free, "GetAll": free, "RemoveMatch": free,
+	"GetId": free, "Ping": free, "Introspect": free, "Get": free, "GetAll": free,
+	"AddMatch": matching, "RemoveMatch": matching,
 	"ListNames": filtered, "ListActivatableNames": filtered,
-	"AddMatch":    matching,
 	"RequestName": owning, "ReleaseName": owning,
 	"GetNameOwner": knowing, "NameHasOwner": knowing, "StartServiceByName": knowing, "ListQueuedOwners": knowing,
 	"GetConnectionUnixUser": knowing, "GetConnectionUnixProcessID": knowing, "GetConnectionCredentials": knowing,

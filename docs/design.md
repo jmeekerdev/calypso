@@ -7,6 +7,8 @@
 - **First system:** NixOS, with niri and quickAdapt. Others follow once this works every day.
 - **Language:** Go, with the standard library only.
 - **UIDs:** applications get 2013265920 to 2014314495. This is above what systemd reserves for containers and NixOS for subordinate IDs, and below what systemd reserves for foreign images.
+- **Portal:** ours is `local.calypso.Portal` on the message bus. The filter leads isolated applications there from the public name, and everything else keeps the portal of the desktop.
+- **Dialogs:** they belong to quickAdapt, whose look they have. Calypso starts whatever program `programs.calypso.dialog` names, and talks to it in lines of JSON.
 - **Maintenance comes first:** no patched programs and no kernel of our own.
 
 ## The parts
@@ -17,7 +19,7 @@
 | `calypso-run` | the user, once per application | stands in place of the real program, connects it with desktop, message bus and sound |
 | `calypso-portal` | the user, in the background | answers portals: files, links, notifications, camera, microphone, screen |
 | rules for WirePlumber | with the sound server | show each application only the sound and video that it may use |
-| dialogs | the user, one at a time | ask questions and pick files |
+| dialogs | the user, one at a time | ask questions and pick files. Another program shows them, such as `quickadapt-dialog` |
 | `calypso-wrap` | while the distribution builds packages | replaces a package with one whose programs, menu entries and D-Bus services lead to `calypso-run` |
 
 `internal/` has a package for each task:
@@ -49,6 +51,7 @@
 - An account (UID) for each person who uses it. The owner of its data directory is the record of that number.
 - Its own home, `/home/user`, and the programs and settings of the system. The view starts empty and gets only `/usr`, `/etc`, `/nix/store` and the like, so other data and the socket of the Nix daemon are not there.
 - Files that the user picks in the dialog or names on the command line, at `/run/open`. The user's own process opens each one, so nothing can be lent that the user cannot reach.
+- One portal, ours. That of the desktop would take it for a program without isolation, and open files and links for it unasked.
 - Wayland through the security context protocol, so it cannot read the screen or the keyboard of others. A desktop without that protocol gets no isolated applications.
 
 ## On NixOS
@@ -65,9 +68,10 @@ programs.calypso = {
 
 - The module writes `/etc/calypso/policy.json`. The daemon reads it at each start of an application, so changes need no restart.
 - An update does not restart the daemon, because that would end all applications. The new one runs after the next boot.
+- The message bus starts `calypso-portal` as a user service with the first call. Without a program for dialogs, every question counts as refused.
 - D-Bus services that start something outside `bin` are left out, because they would not be isolated. A menu entry like that stops the build.
 - The build also stops if the package is in `environment.systemPackages` as well, or if the kernel is older than 7.4. A second copy in a user's own packages goes unnoticed.
-- So far, `network.client`, `network.server`, `gpu.graphics` and `gpu.compute` can work there. Sound, X11 and everything that asks need parts of later steps, and `sandbox.inner` has no VM test yet.
+- So far, `network.client`, `network.server`, `gpu.graphics` and `gpu.compute` can work there. Files and links need no permission: the user decides each time, except that web links of applications with `network.client` open at once. Sound, X11, microphone, camera and screen need parts of later steps, and `sandbox.inner` has no VM test yet.
 
 ## Permissions
 

@@ -12,6 +12,7 @@ buildGoModule {
   };
   vendorHash = null;
   subPackages = [
+    "cmd/calypso-portal"
     "cmd/calypsod"
     "cmd/calypso-run"
     "cmd/calypso-wrap"

@@ -1,9 +1,0 @@
-
-// The dialogs of the portal.
-window-rule {
-    match app-id="^desktop-dialog$"
-    open-floating true
-    open-focused true
-    geometry-corner-radius 12
-    clip-to-geometry true
-}

@@ -31,6 +31,11 @@ def expect(result: dict[str, str], **wanted: str) -> None:
         assert result[name] == value, f"{name} is {result[name]!r}, not {value!r}"
 
 
+def answer(content: dict) -> None:
+    """Prepares what the user will do in the next dialog."""
+    machine.succeed(f"rm -f /tmp/question && echo {shlex.quote(json.dumps(content))} >/tmp/answer")
+
+
 def windows(node: dict) -> list[dict]:
     children = node.get("nodes", []) + node.get("floating_nodes", [])
     own = [node] if node.get("pid") else []
@@ -46,7 +51,9 @@ machine.wait_for_unit("web.service")
 machine.wait_for_file("/tmp/sway.sock")
 
 with subtest("the desktop itself reaches what is hidden from applications"):
-    in_session("cat /home/alice/secret /srv/secret && nix --extra-experimental-features nix-command store info --store daemon")
+    in_session(
+        "cat /home/alice/secret /srv/secret && nix --extra-experimental-features nix-command store info --store daemon"
+    )
     assert machine.succeed("cat /tmp/ended").strip() == "0"
 
 with subtest("an application without permissions reaches only its own data"):
@@ -59,6 +66,40 @@ with subtest("an application without permissions reaches only its own data"):
     expect(first, connect="no", listen="yes", graphics="no", argument="no")
     assert "srv" not in first["root"].split(), first["root"]
     assert "calypso.sock" not in first["run"].split(), first["run"]
+
+with subtest("isolated applications reach only our portal"):
+    expect(first, portal="yes", documents="no", real_name="no")
+    program = machine.succeed(f"readlink /proc/{first['portal-process']}/exe")
+    assert "calypso-portal" in program, program
+
+with subtest("the file picker lends what the user picks, and nothing else"):
+    answer({"pick": ["/home/alice/picked"]})
+    opened = probe("chooser open")
+    expect(opened, owner="yes", code="0", content="picked")
+    assert opened["path"].startswith("/run/open/"), opened
+    assert json.loads(machine.succeed("cat /tmp/question"))["application"] == "chooser"
+    machine.succeed("echo nobody >/tmp/answer")
+    expect(probe("chooser open"), content="", path="None")
+
+with subtest("a new file belongs to the user"):
+    answer({"save": "new.txt"})
+    expect(probe("chooser save"), code="0")
+    assert machine.succeed("stat -c %U /home/alice/new.txt && cat /home/alice/new.txt") == "alice\nwritten"
+
+with subtest("links open outside, after a question to applications without network"):
+    answer({"id": "browser.desktop"})
+    expect(probe("chooser link"), code="0")
+    machine.wait_until_succeeds("grep -x https://example.org/probe /tmp/opened")
+    question = json.loads(machine.succeed("cat /tmp/question"))
+    assert question["target"] == "https://example.org/probe", question
+
+with subtest("other programs still have the portal of the desktop"):
+    bus = "busctl --user call org.freedesktop.DBus / org.freedesktop.DBus"
+    name = "org.freedesktop.portal.Desktop"
+    process = in_session(f"{bus} StartServiceByName su {name} 0 && {bus} GetConnectionUnixProcessID s {name}").split()[
+        -1
+    ]
+    assert "xdg-desktop-portal" in machine.succeed(f"readlink /proc/{process}/exe")
 
 with subtest("data stays, and belongs to one application"):
     second = probe("probe")
