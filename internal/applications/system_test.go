@@ -55,6 +55,15 @@ func TestPackagesOfTheDistributionAreInUsr(t *testing.T) {
 	}
 }
 
+func TestOnlySoundBringsWhatLeadsToPipeWire(t *testing.T) {
+	for permission, want := range map[policy.Permission]bool{policy.AudioPlayback: true, policy.Microphone: true, policy.GPUGraphics: false} {
+		p := policy.Application{Permissions: []policy.Permission{permission}}
+		if got := spec(p, application.Request{}, places{}).Sound; got != want {
+			t.Errorf("%s: got %v", permission, got)
+		}
+	}
+}
+
 func TestSharedDataIsOptional(t *testing.T) {
 	p := policy.Application{Package: "/a"}
 	if got := systemEnvironment(p, "", nil); !slices.Contains(got, "XDG_DATA_DIRS=/a/share:/usr/share") {

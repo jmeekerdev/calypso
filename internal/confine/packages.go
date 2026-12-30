@@ -22,13 +22,23 @@ var alwaysHidden = []string{"/usr/local", "/usr/share/applications/mimeinfo.cach
 // drivers are names that packages for graphics cards share. Programs do not depend on them, because the card decides.
 var drivers = []string{"opengl-driver", "vulkan-driver", "libva-driver"}
 
+// alsaPlugin is a package that programs for ALSA do not depend on, because they could also play without PipeWire.
+const alsaPlugin = "pipewire-alsa"
+
+// optional are packages that belong to a permission. They do not have to be installed.
+func (s Spec) optional() (packages []string) {
+	if s.Graphics {
+		packages = append(packages, drivers...)
+	}
+	if s.Sound {
+		packages = append(packages, alsaPlugin)
+	}
+	return packages
+}
+
 // showPackages shows only the files of packages that the program needs, and those that belong to no package.
 func (s Spec) showPackages(source, target string) error {
-	var optional []string
-	if s.Graphics {
-		optional = drivers
-	}
-	hidden, err := pacman.Hidden(pacman.Database, s.Packages, optional)
+	hidden, err := pacman.Hidden(pacman.Database, s.Packages, s.optional())
 	if err != nil {
 		return err
 	}

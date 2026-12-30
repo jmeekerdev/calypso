@@ -2,6 +2,7 @@
 
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 from gi.repository import GLib
@@ -30,6 +31,8 @@ def main(action: str) -> None:
                 path.write_text("written")
         case "link":
             print(f"code={subprocess.run(['xdg-open', LINK], check=False).returncode}")
+            # The question ends with the application, which stays for this many seconds.
+            time.sleep(float(sys.argv[2]) if len(sys.argv) > 2 else 0)
     print("end=yes")
 
 

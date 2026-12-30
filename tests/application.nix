@@ -242,5 +242,6 @@ in
 
   };
 
-  testScript = builtins.readFile ./desktop.py + builtins.readFile ./application.py;
+  testScript =
+    builtins.readFile ./desktop.py + builtins.readFile ./portal.py + builtins.readFile ./application.py;
 }

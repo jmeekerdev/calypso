@@ -26,6 +26,10 @@ func networked(p policy.Application) bool {
 	return p.Allows(policy.NetworkClient) || p.Allows(policy.NetworkServer)
 }
 
+func hasSound(p policy.Application) bool {
+	return p.Allows(policy.AudioPlayback) || p.Allows(policy.Microphone)
+}
+
 // settings are those of the machine that the application needs for what it may do.
 func settings(p policy.Application) []string {
 	list := append([]string{}, basicSettings...)
@@ -35,7 +39,7 @@ func settings(p policy.Application) []string {
 	if networked(p) || p.Allows(policy.NetworkHosts) {
 		list = append(list, certificates...)
 	}
-	if p.Allows(policy.AudioPlayback) || p.Allows(policy.Microphone) {
+	if hasSound(p) {
 		list = append(list, soundSettings...)
 	}
 	return list

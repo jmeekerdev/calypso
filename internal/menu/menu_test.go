@@ -103,3 +103,12 @@ func TestTypesFollowNamesAndContent(t *testing.T) {
 		}
 	}
 }
+
+func TestOurEntriesComeBeforeThoseOfPackages(t *testing.T) {
+	environment := map[string]string{"HOME": "/home/alice"}
+	got := Directories(func(name string) string { return environment[name] })
+	want := []string{"/home/alice/.local/share/applications", "/usr/local/share/applications", "/usr/share/applications"}
+	if !slices.Equal(got, want) {
+		t.Errorf("got %q", got)
+	}
+}

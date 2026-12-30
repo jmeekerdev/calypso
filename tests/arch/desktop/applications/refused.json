@@ -1,0 +1,1 @@
+{ "package": "refused", "permissions": ["audio.playback", "microphone"] }

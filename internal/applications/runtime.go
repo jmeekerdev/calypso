@@ -2,6 +2,7 @@ package applications
 
 import (
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -26,8 +27,26 @@ func (r *runtime) open(id uint32) (path string, release func() error, err error)
 	if err := runtimedir.Create(path, id, id); err != nil {
 		return "", nil, err
 	}
+	if err := markPortal(path); err != nil {
+		return "", nil, err
+	}
 	r.users[id]++
 	return path, func() error { return r.release(id, path) }, nil
+}
+
+// portalMark is a file by which xdg-open and toolkits know that files and links open through the portal.
+const portalMark = "flatpak-info"
+
+// markPortal leaves alone what is already there, because the directory belongs to the application, which may run already.
+func markPortal(dir string) error {
+	mark, err := os.OpenFile(filepath.Join(dir, portalMark), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
+	if errors.Is(err, fs.ErrExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return mark.Close()
 }
 
 func (r *runtime) release(id uint32, path string) error {

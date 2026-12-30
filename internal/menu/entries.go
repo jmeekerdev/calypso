@@ -28,7 +28,8 @@ func Directories(getenv func(string) string) (directories []string) {
 	}
 	shared := getenv("XDG_DATA_DIRS")
 	if shared == "" {
-		shared = "/usr/share"
+		// This is the standard. calypso-setup puts what starts applications isolated in the first one.
+		shared = "/usr/local/share:/usr/share"
 	}
 	for _, directory := range append([]string{own}, strings.Split(shared, ":")...) {
 		if filepath.IsAbs(directory) {

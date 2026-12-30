@@ -50,6 +50,8 @@ type Spec struct {
 type Application struct {
 	// Graphics allows drawing with the graphics card.
 	Graphics bool `json:"graphics"`
+	// Sound shows what leads programs that know only ALSA to PipeWire.
+	Sound bool `json:"sound"`
 	// IsolatesParts allows the program to put parts of itself into namespaces with even fewer rights.
 	IsolatesParts bool `json:"isolatesParts"`
 	// Shown are files and directories that the program finds at other places than they are.

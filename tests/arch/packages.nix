@@ -3,6 +3,7 @@
 pkgs.runCommand "arch-packages" {
   archive = "https://archive.archlinux.org/repos/2026/12/29";
   packages = [
+    "alsa-utils"
     "base"
     "firefox"
     "gnome-calculator"
@@ -11,9 +12,15 @@ pkgs.runCommand "arch-packages" {
     "pipewire-alsa"
     "pipewire-pulse"
     "python"
+    "python-gobject"
+    "quickshell"
+    "inter-font"
+    "ttf-material-symbols-variable"
     "sway"
     "tree"
     "wireplumber"
+    "wtype"
+    "xdg-utils"
   ];
   configuration = ./pacman.conf;
   nativeBuildInputs = [
@@ -22,5 +29,5 @@ pkgs.runCommand "arch-packages" {
     pkgs.pacman
   ];
   outputHashMode = "recursive";
-  outputHash = "sha256-EateCIz3KdzFip7Xs8Fkv0WE8vSZPL3yP3Ce1SJrUTs=";
+  outputHash = "sha256-CyUJ1n8rTCNFKzz81vH1Et3Odg1hTkCuMRj3zFPc7I0=";
 } (builtins.readFile ./download.sh)

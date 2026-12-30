@@ -216,6 +216,7 @@ programs.calypso = {
 - The module writes `/etc/calypso/policy.json`. The daemon reads it at each start of an application, so changes need no restart.
 - An update restarts the daemon only if no application is running, because that would end them all. Otherwise the switch says so, and `sudo systemctl restart calypso-update` does it later. Until then, a policy with new options starts nothing.
 - The message bus starts `calypso-portal` as a user service with the first call. Without a program for dialogs, every question counts as refused.
+- An empty file `flatpak-info` in the runtime directory leads `xdg-open` to the portal, on every distribution.
 - With PipeWire, the module adds the rules to WirePlumber, and refuses to build without that. They take effect once WirePlumber starts again, such as with the next login.
 - D-Bus services that start something outside `bin` are left out, because they would not be isolated. A menu entry like that stops the build. A program elsewhere in the package counts as the one in `bin` with the same name.
 - The build also stops if the package is in `environment.systemPackages` as well, or if the kernel is older than 7.4. A second copy in a user's own packages goes unnoticed.
@@ -229,6 +230,7 @@ All programs share `/usr` there. The policy names the packages of an application
 - **If the database cannot be read**, or a package is not installed, the application does not start.
 - **Drivers** of graphics cards come with `gpu.*`, because no package depends on the one that fits the card.
 - **Still visible:** files that belong to no package, such as caches. `/usr/local` and lists of all menu entries are hidden. The dependencies are generous: Firefox alone has 255 packages with about 900 programs, all of which stay inside the isolation.
+- **ALSA:** `pipewire-alsa` comes with `audio.playback` and `microphone`, because programs that know only ALSA do not depend on it, and would be silent.
 - **Optional dependencies are hidden**, unless the policy names them.
 - **While packages change**, a running application keeps the files that it has used, and sees new ones otherwise, also those of new packages. It should be started again after an update, as without isolation.
 

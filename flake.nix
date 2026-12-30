@@ -25,8 +25,9 @@
             nodes.machine.imports = [ self.nixosModules.default ];
           }
         )
-        // {
-          arch = pkgs.callPackage ./tests/arch.nix { };
+        // import ./tests/arch.nix {
+          inherit pkgs;
+          inherit (nixpkgs) lib;
         };
 
       devShells.${system}.default = pkgs.mkShell {

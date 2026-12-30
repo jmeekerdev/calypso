@@ -12,13 +12,6 @@ def waiting(kind: str) -> list[int]:
     return users
 
 
-def new_login() -> None:
-    """Brings changes of services to the message bus and to systemd, as the next login does."""
-    in_session(
-        "systemctl --user daemon-reload; busctl --user call org.freedesktop.DBus / org.freedesktop.DBus ReloadConfig"
-    )
-
-
 def isolated(users: list[int]) -> bool:
     return bool(users) and all(FIRST_ID <= user <= LAST_ID for user in users)
 

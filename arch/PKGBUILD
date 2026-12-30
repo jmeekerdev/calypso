@@ -8,7 +8,10 @@ url='https://github.com/jmeekerdev/calypso'
 license=('MIT')
 depends=('bash' 'dbus' 'findutils' 'systemd')
 makedepends=('git' 'go')
-optdepends=('wireplumber: applications with sound')
+optdepends=(
+  'quickadapt-dialog: questions, without which everything that needs one is refused'
+  'wireplumber: applications with sound'
+)
 provides=('calypso')
 conflicts=('calypso')
 # Go has its own information for debugging.
