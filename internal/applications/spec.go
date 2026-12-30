@@ -7,6 +7,7 @@ import (
 
 	"github.com/jmeekerdev/calypso/internal/application"
 	"github.com/jmeekerdev/calypso/internal/confine"
+	"github.com/jmeekerdev/calypso/internal/devshell"
 	"github.com/jmeekerdev/calypso/internal/layout"
 	"github.com/jmeekerdev/calypso/internal/policy"
 	"github.com/jmeekerdev/calypso/internal/runtimedir"
@@ -27,6 +28,8 @@ type places struct {
 	shared string
 	// folder is where the application starts, or empty if that is its own home.
 	folder string
+	// shell has the tools of the project.
+	shell devshell.Shell
 }
 
 // usePortals tells GTK, Qt and xdg-open to ask the user's desktop for files, links and settings.
@@ -47,13 +50,13 @@ func spec(p policy.Application, r application.Request, at places) confine.Spec {
 	runtimeDir := runtimedir.Path(at.id)
 	s := confine.Spec{
 		Command: append([]string{filepath.Join(p.Package, programs, r.Program)}, r.Arguments...), UID: at.id, GID: at.id,
-		Environment: slices.Concat(application.Harmless(r.Environment), systemEnvironment(p, at.shared),
+		Environment: slices.Concat(application.Harmless(r.Environment), systemEnvironment(p, at.shared, at.shell.Variables),
 			[]string{"HOME=" + layout.ApplicationHome, "USER=user", "LOGNAME=user", "XDG_RUNTIME_DIR=" + runtimeDir}),
 		Client: p.Allows(policy.NetworkClient), Server: p.Allows(policy.NetworkServer), Interfaces: p.Allows(policy.NetworkInterfaces),
 		Application: confine.Application{
 			Graphics:      p.Allows(policy.GPUGraphics) || p.Allows(policy.GPUCompute),
 			IsolatesParts: p.Allows(policy.InnerSandbox),
-			Home:          cmp.Or(at.folder, layout.ApplicationHome), Settings: settings(p), Closure: p.Closure, Files: ownFiles(p, at.id),
+			Home:          cmp.Or(at.folder, layout.ApplicationHome), Settings: settings(p), Closure: p.Closure, Store: at.shell.Paths, Files: ownFiles(p, at.id),
 			Shown: []confine.Shown{
 				{Source: at.data, Target: layout.ApplicationHome, Directory: true}, {Source: at.runtime, Target: runtimeDir, Directory: true},
 			},
@@ -83,5 +86,6 @@ func spec(p policy.Application, r application.Request, at places) confine.Spec {
 		s.Shown = append(s.Shown, confine.Shown{Source: at.sockets.path(x11Name), Target: layout.ApplicationX11})
 		s.Environment = append(s.Environment, "DISPLAY="+x11Display)
 	}
+	s.Environment = withShell(s.Environment, at.shell.Variables)
 	return s
 }

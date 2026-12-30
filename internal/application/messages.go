@@ -26,6 +26,8 @@ type Request struct {
 	Files       []Argument `json:"files"`
 	// Folder is the current one, which only some applications get.
 	Folder *Folder `json:"folder,omitempty"`
+	// Shell is the file that describes the shell of "nix develop" in which the program is started, if it is one.
+	Shell string `json:"shell,omitempty"`
 	// Terminal tells which of input, output and errors are one, or is missing if there is none.
 	Terminal *terminal.Streams `json:"terminal,omitempty"`
 }

@@ -51,14 +51,14 @@ func ownFiles(p policy.Application, id uint32) map[string]string {
 }
 
 // systemEnvironment tells where programs, icons and languages are.
-func systemEnvironment(p policy.Application, shared string) []string {
-	data := filepath.Join(p.Package, "share")
+func systemEnvironment(p policy.Application, shared string, shell map[string]string) []string {
+	path, data := "PATH="+programPath(p, shell), searchPath(filepath.Join(p.Package, "share"), shell["XDG_DATA_DIRS"])
 	if shared == "" {
-		return []string{"PATH=" + filepath.Join(p.Package, programs) + ":" + layout.ProgramPath, "XDG_DATA_DIRS=" + data + ":" + layout.DataPath}
+		return []string{path, "XDG_DATA_DIRS=" + data + ":" + layout.DataPath}
 	}
 	common := filepath.Join(shared, "share")
 	return []string{
-		"PATH=" + filepath.Join(p.Package, programs) + ":" + layout.ProgramPath, "XDG_DATA_DIRS=" + data + ":" + common,
+		path, "XDG_DATA_DIRS=" + data + ":" + common,
 		"XCURSOR_PATH=" + filepath.Join(common, "icons"), "LOCALE_ARCHIVE=" + filepath.Join(shared, "lib/locale/locale-archive"),
 	}
 }

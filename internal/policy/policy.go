@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strings"
 )
 
 // Every application has an ID of its own for each person who uses it. They are taken from this range,
@@ -29,6 +30,8 @@ type Policy struct {
 	SoundServer Program `json:"soundServer,omitzero"`
 	// Shared is a directory with icons, sounds and languages for all applications, if the system does not have them in /usr.
 	Shared string `json:"shared,omitempty"`
+	// NixStore is the program that tells what belongs to a shell of "nix develop". Only DevelopmentTools needs it.
+	NixStore string `json:"nixStore,omitempty"`
 }
 
 // Program is one that works for applications.
@@ -57,6 +60,8 @@ type Application struct {
 	Sockets []string `json:"sockets,omitempty"`
 	// LocalPorts are those TCP ports of servers on the machine itself that it may reach with NetworkClient. Without them, it reaches none.
 	LocalPorts []uint16 `json:"localPorts,omitempty"`
+	// Tools are packages whose programs it finds next to its own.
+	Tools []string `json:"tools,omitempty"`
 }
 
 // Load reads a policy, and refuses one that is wrong anywhere.
@@ -78,8 +83,8 @@ func Load(path string) (Policy, error) {
 var safeName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
 
 func (p Policy) check() error {
-	if relative(p.SoundServer.Path) || relative(p.SoundServer.Closure) || relative(p.Shared) {
-		return errors.New("the sound server or what is shared is not a full path")
+	if relative(p.SoundServer.Path) || relative(p.SoundServer.Closure) || relative(p.Shared) || relative(p.NixStore) {
+		return errors.New("the sound server, what is shared or Nix is not a full path")
 	}
 	seen := map[string]bool{}
 	for _, a := range p.Applications {
@@ -109,6 +114,9 @@ func (a Application) check() error {
 	}
 	if i := slices.IndexFunc(a.Sockets, badPath); i >= 0 {
 		return fmt.Errorf("%s cannot have the socket %q", a.Name, a.Sockets[i])
+	}
+	if i := slices.IndexFunc(a.Tools, badTool); i >= 0 {
+		return fmt.Errorf("%s cannot have the tools %q", a.Name, a.Tools[i])
 	}
 	return nil
 }
@@ -140,6 +148,9 @@ func (a Application) checkNetwork() error {
 
 // relative finds paths that depend on the current directory. An empty one is no path at all.
 func relative(path string) bool { return path != "" && !filepath.IsAbs(path) }
+
+// badTool finds paths that cannot be part of a list of places for programs.
+func badTool(path string) bool { return !filepath.IsAbs(path) || strings.Contains(path, ":") }
 
 // badPath finds paths that lead out of the directory to which they belong, are all of it, or could have several spellings.
 func badPath(path string) bool {

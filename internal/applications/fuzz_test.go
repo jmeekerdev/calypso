@@ -31,10 +31,10 @@ func strangeServer(t testing.TB, dir string) *Server {
 		}
 	}
 	notes := policy.Application{Name: "notes", Package: pack, Permissions: []policy.Permission{policy.Camera, policy.NetworkClient}}
-	agent := policy.Application{Name: "agent", Package: second, Permissions: []policy.Permission{policy.CurrentFolder}}
+	agent := policy.Application{Name: "agent", Package: second, Permissions: []policy.Permission{policy.CurrentFolder, policy.DevelopmentTools}}
 	s := &Server{
 		Policy: func() (policy.Policy, error) {
-			return policy.Policy{Applications: []policy.Application{notes, agent}}, nil
+			return policy.Policy{Applications: []policy.Application{notes, agent}, NixStore: "/nonexistent"}, nil
 		},
 		UserOf: func(int) (uint32, error) { return uint32(os.Getuid()), nil },
 		Account: func(uid uint32) (accounts.User, error) {
@@ -54,6 +54,7 @@ var requests = []application.Request{
 	{Program: "../notes"},
 	{Program: "notes", Terminal: &terminal.Streams{Input: true, Size: terminal.Size{Rows: 1}}},
 	{Program: "agent", Folder: &application.Folder{Path: "/srv/notes", Git: true}},
+	{Program: "agent", Folder: &application.Folder{Path: "/srv/notes"}, Shell: "/nix/store/cgvn1i9xaswdzv9vk8wrmhx63j3fpgnd-nix-shell-env"},
 	{Manage: &application.Manage{}},
 	{Manage: &application.Manage{Change: &application.Change{Application: "notes", Permission: policy.Camera, Answer: application.Allowed}}},
 	{Manage: &application.Manage{Change: &application.Change{Application: "notes", File: "/a", Answer: application.Revoked}}},

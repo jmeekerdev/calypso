@@ -72,6 +72,11 @@ func TestWrongPoliciesAreRefused(t *testing.T) {
 		`{"applications": [{"name": "notes", "package": "/a", "permissions": ["network.interfaces"]}]}`:                    false,
 		`{"applications": [{"name": "notes", "package": "/a", "permissions": ["folder.current", "git.write"]}]}`:           true,
 		`{"applications": [{"name": "notes", "package": "/a", "permissions": ["git.write"]}]}`:                             false,
+		`{"applications": [{"name": "notes", "package": "/a", "permissions": ["tools.develop"]}], "nixStore": "/b"}`:       true,
+		`{"applications": [{"name": "notes", "package": "/a"}], "nixStore": "b"}`:                                          false,
+		`{"applications": [{"name": "notes", "package": "/a", "tools": ["/b"]}]}`:                                          true,
+		`{"applications": [{"name": "notes", "package": "/a", "tools": ["b"]}]}`:                                           false,
+		`{"applications": [{"name": "notes", "package": "/a", "tools": ["/b:/c"]}]}`:                                       false,
 	} {
 		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
 			t.Fatal(err)

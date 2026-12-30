@@ -41,6 +41,7 @@
 - `accounts`: the users of the machine, and whose session a process belongs to
 - `process`: starting applications in control groups of their own
 - `wrap`: replacing packages
+- `devshell`: what the shell of `nix develop` offers
 - `layout`: all paths
 
 ## How an application starts
@@ -93,6 +94,8 @@ Permissions add to that:
 - `gpu.graphics` and `gpu.compute`: the drivers, and seven files in `/sys` by which they recognize the card. Without the permission, there is no OpenGL at all, not even one that draws with the processor.
 - `links.open`: web links open without a question.
 - `terminal`: input, and a terminal of its own. See below.
+- `folder.current` and `git.write`: the folder in which it is started. See below.
+- `tools.develop`: the tools of the development shell in which it is started. See below.
 
 Files in `/etc` are shown one by one. If a program replaces `resolv.conf` instead of writing to it, running applications keep the old name servers. The one on NixOS writes to it.
 
@@ -152,6 +155,21 @@ With the permission `folder.current`, a program gets the folder in which it is s
 - With `git.write` the program can commit, and so also make the user's own Git run something without isolation. Only trusted programs should have it.
 - **Still possible without `git.write`:** a program can create a repository where there was none, also in a subfolder, and replace the `.git` files of submodules. Git obeys the configuration there as soon as the user runs it in that place, or for submodules already in the project itself. If a program is started in a subfolder of a repository, it does not see the repository, and Git does not work there.
 - A folder in `folders` that contains the project is lent as a whole, with a writable `.git`.
+
+## Tools
+
+A program sees only its own package in `/nix/store`. An agent also needs a compiler, tests and the like:
+
+- **`tools`** in the configuration lists packages whose programs it finds.
+- **`tools.develop`** adds everything that belongs to the `nix develop` shell in which the program is started, for that start only. Its programs come before those of `tools`. Without such a shell, nothing is added.
+- With either of them, `/usr/bin/env` works, with which many scripts begin.
+
+How the shell is found: `nix develop` names a file in the store in `NIX_GCROOT`, which describes the shell and refers to all that it needs. `calypso-run` passes on only this path. The daemon accepts no path outside the store and no link, and asks `nix-store` for the rest, which runs as the user.
+
+- **Variables** come from that file, and not from the user's environment, where secrets may be. So what a `shellHook` or `.envrc` sets does not arrive, and neither do changes made by hand in the shell. Those that the isolation sets itself, such as `HOME`, stay as they are.
+- **Nix cannot be used inside**, even if it is among the tools, because its daemon is out of reach. It would build and start things outside the isolation. If an agent changes `flake.nix`, the user has to start the shell again, and should look at the change first: `nix develop` runs what is written there without isolation.
+- `nix-shell` and direnv do not set `NIX_GCROOT`, so their tools are not found.
+- If the shell cannot be read, the program does not start.
 
 ## Hostile input
 

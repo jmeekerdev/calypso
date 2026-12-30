@@ -58,6 +58,8 @@ type Application struct {
 	Settings []string `json:"settings"`
 	// Closure is a file that lists what the program sees of /nix/store.
 	Closure string `json:"closure"`
+	// Store lists more of it, which is known only when the program starts.
+	Store []string `json:"store,omitempty"`
 	// Files are made for this program, by their paths.
 	Files map[string]string `json:"files"`
 	// Lent are files of others, each of which comes as an open copy of its mount.

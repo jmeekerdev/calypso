@@ -29,6 +29,8 @@ const (
 	CurrentFolder Permission = "folder.current"
 	// WriteGit lets it change the Git repository there, whose settings name programs that the user's own Git runs.
 	WriteGit Permission = "git.write"
+	// DevelopmentTools shows it the tools of the shell of "nix develop" in which it is started.
+	DevelopmentTools Permission = "tools.develop"
 )
 
 // Asks reports whether a person has to agree before an application uses the permission for the first time.
@@ -37,5 +39,5 @@ func (p Permission) Asks() bool {
 }
 
 var permissions = []Permission{
-	NetworkClient, NetworkServer, NetworkInterfaces, AudioPlayback, Microphone, Camera, Location, ScreenCapture, X11, InnerSandbox, GPUGraphics, GPUCompute, NPU, OpenLinks, Terminal, CurrentFolder, WriteGit,
+	NetworkClient, NetworkServer, NetworkInterfaces, AudioPlayback, Microphone, Camera, Location, ScreenCapture, X11, InnerSandbox, GPUGraphics, GPUCompute, NPU, OpenLinks, Terminal, CurrentFolder, WriteGit, DevelopmentTools,
 }

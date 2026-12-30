@@ -27,6 +27,7 @@ let
     "terminal"
     "folder.current"
     "git.write"
+    "tools.develop"
   ];
 
   application = types.submodule {
@@ -71,6 +72,12 @@ let
         default = [ ];
         example = [ 3000 ];
         description = "TCP ports of servers on this machine that the application may reach with network.client. Without them, it reaches only other machines.";
+      };
+      tools = mkOption {
+        type = types.listOf types.package;
+        default = [ ];
+        example = lib.literalExpression "[ pkgs.git pkgs.ripgrep ]";
+        description = "Packages whose programs the application can run, inside its isolation. With tools.develop, it also has those of the development shell in which it is started.";
       };
     };
   };
@@ -119,6 +126,9 @@ let
   );
   has = app: lib.any (permission: lib.elem permission app.permissions);
 
+  develops = app: has app [ "tools.develop" ];
+  toolsOf = app: map (tool: "${lib.getBin tool}") app.tools;
+
   policy = {
     shared = "${shared}";
     applications = lib.mapAttrsToList (name: app: {
@@ -135,6 +145,11 @@ let
           # Programs start others with /bin/sh.
           config.environment.binsh
         ]
+        ++ toolsOf app
+        # Scripts begin with /usr/bin/env.
+        ++ lib.optional (
+          (app.tools != [ ] || develops app) && config.environment.usrbinenv != null
+        ) config.environment.usrbinenv
         ++
           lib.optional
             (has app [
@@ -168,7 +183,11 @@ let
         sockets
         localPorts
         ;
+      tools = toolsOf app;
     }) cfg.applications;
+  }
+  // lib.optionalAttrs (lib.any develops (lib.attrValues cfg.applications)) {
+    nixStore = "${lib.getBin config.nix.package}/bin/nix-store";
   }
   // lib.optionalAttrs sound.enable {
     soundServer = {
@@ -257,6 +276,10 @@ in
     ++ lib.mapAttrsToList (name: app: {
       assertion = has app [ "git.write" ] -> has app [ "folder.current" ];
       message = "The isolated application ${name} has git.write, which needs folder.current.";
+    }) cfg.applications
+    ++ lib.mapAttrsToList (name: app: {
+      assertion = develops app -> config.nix.enable;
+      message = "The isolated application ${name} has tools.develop, which needs Nix on this machine.";
     }) cfg.applications
     ++ lib.mapAttrsToList (name: app: {
       assertion = !lib.elem "${app.package}" installed;

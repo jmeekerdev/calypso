@@ -44,6 +44,14 @@ let
       bashOptions = [ ];
       text = builtins.readFile ./folder.sh;
     };
+  # Looks for tools, and has none itself.
+  worker =
+    name:
+    pkgs.writeShellApplication {
+      inherit name;
+      bashOptions = [ ];
+      text = builtins.readFile ./tools.sh;
+    };
   typist = pkgs.writeShellScriptBin "typist" "exec ${lib.getExe pkgs.python3} ${./typist.py} \"$@\"";
 
   webServerCommand = "${lib.getExe pkgs.python3} -m http.server --bind 0.0.0.0 --directory /var/empty";
@@ -113,6 +121,15 @@ in
           "git.write"
         ];
       };
+      worker.package = worker "worker";
+      worker-tools = {
+        package = worker "worker-tools";
+        tools = [ pkgs.tree ];
+      };
+      worker-develops = {
+        package = worker "worker-develops";
+        permissions = [ "tools.develop" ];
+      };
       probe-bob = {
         package = probe "probe-bob";
         users = [ "bob" ];
@@ -125,6 +142,13 @@ in
       pkgs.git
       pkgs.nftables
     ];
+    # What the development shell of the test is made of.
+    environment.variables = {
+      SHELL_BASH = "${pkgs.bash}";
+      SHELL_TOOL = "${pkgs.hello}";
+      SHELL_NIX = "${pkgs.nix}";
+    };
+    environment.etc."devshell.nix".source = ./devshell.nix;
     time.timeZone = "America/Denver";
     networking.hostName = "secretive";
 

@@ -202,7 +202,7 @@ func (s *Server) choose(user accounts.User, r application.Request) (start, error
 		return start{}, err
 	}
 	name, err := s.enter(user.Name, p.Name)
-	return start{name: name, user: user, application: p, request: r, folder: folder, remembered: withFolders(given[p.Name].Files, user, p), asksToRecord: asksToRecord, soundServer: m.SoundServer, shared: m.Shared}, err
+	return start{name: name, user: user, application: p, request: r, folder: folder, remembered: withFolders(given[p.Name].Files, user, p), asksToRecord: asksToRecord, soundServer: m.SoundServer, shared: m.Shared, nixStore: m.NixStore}, err
 }
 
 // identify accepts only people in their own sessions, and so neither services nor other applications.
@@ -281,6 +281,7 @@ type start struct {
 	asksToRecord   bool
 	soundServer    policy.Program
 	shared         string
+	nixStore       string
 	starter        peer.Peer
 	input          *os.File // Only for those that may read it.
 	output, errors *os.File
@@ -340,6 +341,10 @@ func tellStarted(connection application.Connection, i *instance) error {
 
 // launch returns a function that gives back what the application has used.
 func (s *Server) launch(connection application.Connection, a start) (*instance, func() error, error) {
+	shell, err := shellOf(a)
+	if err != nil {
+		return nil, nil, err
+	}
 	data, id, err := s.data.open(a.user.UID, a.application.Name)
 	if err != nil {
 		return nil, nil, err
@@ -352,7 +357,7 @@ func (s *Server) launch(connection application.Connection, a start) (*instance, 
 	// It can ask for files as soon as it runs.
 	forget := s.register(a.starter.PID, i)
 	defer close(i.ready)
-	at := places{id: id, data: data, runtime: memory, soundServer: a.soundServer, shared: a.shared, folder: a.folder}
+	at := places{id: id, data: data, runtime: memory, soundServer: a.soundServer, shared: a.shared, folder: a.folder, shell: shell}
 	end, err := s.launchAt(connection, i, at)
 	if err != nil {
 		forget()

@@ -12,6 +12,7 @@ import (
 
 	"github.com/jmeekerdev/calypso/internal/application"
 	"github.com/jmeekerdev/calypso/internal/busfilter"
+	"github.com/jmeekerdev/calypso/internal/devshell"
 	"github.com/jmeekerdev/calypso/internal/layout"
 	"github.com/jmeekerdev/calypso/internal/pipewire"
 	"github.com/jmeekerdev/calypso/internal/sockets"
@@ -59,7 +60,7 @@ func run(program string, arguments []string) (int, error) {
 	client := application.Client{Path: layout.Socket, Accept: accept, Attach: source.attach}
 	return client.Run(application.Request{
 		Program: program, Arguments: arguments, Environment: application.Harmless(os.Environ()), Files: named, Folder: folder,
-		Terminal: terminal.Of(os.Stdin, os.Stdout, os.Stderr),
+		Shell: os.Getenv(devshell.Variable), Terminal: terminal.Of(os.Stdin, os.Stdout, os.Stderr),
 	}, [application.Streams]*os.File{source.reader, output[0], output[1]}, signals, append(files, current...)...)
 }
 

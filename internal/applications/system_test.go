@@ -44,10 +44,10 @@ func TestApplicationsDoNotKnowTheMachine(t *testing.T) {
 
 func TestSharedDataIsOptional(t *testing.T) {
 	p := policy.Application{Package: "/a"}
-	if got := systemEnvironment(p, ""); !slices.Contains(got, "XDG_DATA_DIRS=/a/share:/usr/share") {
+	if got := systemEnvironment(p, "", nil); !slices.Contains(got, "XDG_DATA_DIRS=/a/share:/usr/share") {
 		t.Errorf("got %q", got)
 	}
-	if got := systemEnvironment(p, "/b"); !slices.Contains(got, "XDG_DATA_DIRS=/a/share:/b/share") || !slices.Contains(got, "LOCALE_ARCHIVE=/b/lib/locale/locale-archive") {
+	if got := systemEnvironment(p, "/b", nil); !slices.Contains(got, "XDG_DATA_DIRS=/a/share:/b/share") || !slices.Contains(got, "LOCALE_ARCHIVE=/b/lib/locale/locale-archive") {
 		t.Errorf("got %q", got)
 	}
 }

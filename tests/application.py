@@ -175,6 +175,41 @@ with subtest("folders with more than work are refused"):
         assert machine.succeed("cat /tmp/ended").strip() == "126"
         assert "where=/home/user" in in_session(f"cd {folder} && agent"), folder
 
+with subtest("without tools, an application has only its own programs"):
+    develop = "SECRET=secret nix --extra-experimental-features nix-command develop --offline -f /etc/devshell.nix -c"
+    in_session(f"{develop} sh -c 'hello && nix-store --version && test $GREETING$SECRET = hellosecret'")
+    assert machine.succeed("cat /tmp/ended").strip() == "0"
+    nothing = {
+        "configured": "no",
+        "project": "no",
+        "greeting": "",
+        "secret": "",
+        "env": "no",
+        "nix": "no",
+        "build": "no",
+    }
+    expect(probe(f"{develop} worker"), **nothing)
+
+with subtest("an application has the tools of the configuration"):
+    expect(probe(f"{develop} worker-tools"), **{**nothing, "configured": "yes", "env": "yes"})
+
+with subtest("with the permission, an application has the tools of the development shell, but cannot use Nix"):
+    develops = probe(f"{develop} worker-develops")
+    expect(develops, **{**nothing, "project": "yes", "greeting": "hello", "env": "yes", "nix": "yes"})
+    expect(develops, user="user", home="/home/user", temporary="")
+    for secret in ["-sway-", "-nixos-system-", "-unit-"]:
+        assert secret not in develops["store"], develops["store"]
+    expect(probe("SECRET=secret worker-develops"), **{**nothing, "env": "yes"})
+
+with subtest("a wrong development shell stops the start"):
+    in_session("mkdir -p ~/store && ln -sf /etc/shadow ~/store/shadow && nix-store --add ~/store/shadow >~/store/link")
+    link = machine.succeed("cat /home/alice/store/link").strip()
+    machine.succeed(f"test -L {link}")
+    for root in ["/etc/shadow", link, "/run/current-system"]:
+        output = in_session(f"NIX_GCROOT={root} worker-develops")
+        assert "nix develop" in output and "end=yes" not in output and "root:" not in output, output
+        assert machine.succeed("cat /tmp/ended").strip() == "126"
+
 with subtest("an application without the permission has neither a terminal nor input"):
     plain = probe("TERM=xterm typist console")
     expect(plain, streams="", controlling="no", described="no", typed="", terminals="ptmx")

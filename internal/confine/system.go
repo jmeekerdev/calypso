@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -58,16 +59,9 @@ func showSetting(from, to, name string) error {
 
 // showStore adds only what the program is built from. The rest tells what else the machine has, and how it is set up.
 func (s Spec) showStore(root string) error {
-	if s.Closure == "" {
-		return nil
-	}
-	content, err := os.ReadFile(s.Closure)
-	if err != nil {
+	paths, err := s.visibleStore()
+	if err != nil || len(paths) == 0 {
 		return err
-	}
-	paths, err := storePaths(string(content))
-	if err != nil {
-		return fmt.Errorf("%s: %w", s.Closure, err)
 	}
 	if err := os.MkdirAll(root+storeDir, 0o755); err != nil {
 		return err
@@ -80,9 +74,22 @@ func (s Spec) showStore(root string) error {
 	return nil
 }
 
+// visibleStore names each path once, although several programs need the same libraries.
+func (s Spec) visibleStore() ([]string, error) {
+	var content []byte
+	if s.Closure != "" {
+		var err error
+		if content, err = os.ReadFile(s.Closure); err != nil {
+			return nil, err
+		}
+	}
+	paths, err := storePaths(slices.Concat(strings.Fields(string(content)), s.Store))
+	slices.Sort(paths)
+	return slices.Compact(paths), err
+}
+
 // storePaths refuses everything that is not directly in the store.
-func storePaths(list string) ([]string, error) {
-	paths := strings.Fields(list)
+func storePaths(paths []string) ([]string, error) {
 	for _, path := range paths {
 		if filepath.Clean(path) != path || filepath.Dir(path) != storeDir {
 			return nil, fmt.Errorf("%q is not in %s", path, storeDir)
