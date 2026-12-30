@@ -4,7 +4,7 @@ Calypso isolates desktop applications on Linux, in the way that phones do. Each 
 
 It works on applications that your distribution has installed. There is no package format of its own.
 
-**Status:** under construction, and not usable yet. The parts that confine programs, filter the message bus, lend files and answer portals work and are tested. The daemon that ties them together on an ordinary distribution is the next step. NixOS comes first.
+**Status:** under construction, and not ready for daily use. On NixOS, simple graphical applications run isolated. Portals, sound and camera are not connected yet.
 
 - [docs/design.md](docs/design.md): how it works, and what is decided
 - [docs/plan.md](docs/plan.md): what comes next
@@ -16,4 +16,5 @@ It works on applications that your distribution has installed. There is no packa
 nix develop
 go test -race ./...
 golangci-lint run
+nix build .#checks.x86_64-linux.application   # in a virtual machine
 ```

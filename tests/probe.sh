@@ -1,0 +1,33 @@
+# Tells what an isolated application reaches. Each line is a name and a value.
+
+try() {
+  local name=$1
+  shift
+  if "$@" >/dev/null 2>&1; then echo "$name=yes"; else echo "$name=no"; fi
+}
+
+connects() { (exec 3<>"/dev/tcp/127.0.0.1/$1"); }
+listens() { timeout 1 nc -l 127.0.0.1 "$1"; [ $? -eq 124 ]; }
+mentions_user() { env | grep -q alice; }
+sees_others() { [ -e /proc/1 ]; }
+
+echo "uid=$(id -u)"
+echo "home=$HOME"
+echo "root=$(cd / && echo *)"
+echo "nix=$(cd /nix && echo * .[!.]*)"
+echo "run=$(cd /run && echo *)"
+echo "data=$(cat "$HOME/data" 2>/dev/null)"
+try save sh -c "echo '$0' >\"\$HOME/data\""
+try user-files cat /home/alice/secret
+try machine-files cat /srv/secret
+try build nix --extra-experimental-features nix-command store info --store daemon
+try write-etc touch /etc/new
+try write-store touch /nix/store/new
+try namespaces unshare --user true
+try environment mentions_user
+try others sees_others
+try connect connects 8080
+try listen listens 8081
+try graphics test -e /dev/dri/renderD128
+try argument cat "${1:-/nonexistent}"
+echo "end=yes"

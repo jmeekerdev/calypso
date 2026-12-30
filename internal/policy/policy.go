@@ -1,30 +1,77 @@
 // Package policy describes which applications are isolated and what each of them may ever do.
 package policy
 
-import "slices"
-
-// Every application has an ID of its own for each person who uses it. They are taken from this range.
-const (
-	FirstApplicationID uint32 = 1 << 20
-	LastApplicationID  uint32 = 1<<21 - 1
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
 )
 
-// Policy is what the administrator of the machine has decided, and the accounts that it is about.
+// Every application has an ID of its own for each person who uses it. They are taken from this range,
+// which is above those of systemd's containers and of the subordinate IDs on NixOS.
+const (
+	FirstApplicationID uint32 = 0x78000000
+	LastApplicationID  uint32 = 0x780fffff
+)
+
+// Policy is what the administrator of the machine has decided.
 type Policy struct {
 	Applications []Application `json:"applications"`
-	Users        []User        `json:"users"`
-	Groups       []Group       `json:"groups"`
 }
 
 // Application is a program with everything that belongs to it.
 type Application struct {
 	Name string `json:"name"`
-	// Trusted applications run without isolation.
-	Trusted bool `json:"trusted,omitempty"`
+	// Package is the directory with the real programs in bin.
+	Package string `json:"package"`
 	// Permissions are all that it may ever have.
 	Permissions []Permission `json:"permissions,omitempty"`
 	// Users are those who have it, or everyone if there are none.
 	Users []string `json:"users,omitempty"`
+}
+
+// Load reads a policy, and refuses one that is wrong anywhere.
+func Load(path string) (Policy, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return Policy{}, err
+	}
+	var p Policy
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.DisallowUnknownFields()
+	if err := errors.Join(decoder.Decode(&p), p.check()); err != nil {
+		return Policy{}, fmt.Errorf("%s: %w", path, err)
+	}
+	return p, nil
+}
+
+// safeName can be part of a path, of a control group and of a name on the message bus.
+var safeName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
+
+func (p Policy) check() error {
+	seen := map[string]bool{}
+	for _, a := range p.Applications {
+		switch {
+		case !safeName.MatchString(a.Name):
+			return fmt.Errorf("%q cannot be the name of an application", a.Name)
+		case seen[a.Name]:
+			return fmt.Errorf("there are two applications %s", a.Name)
+		case !filepath.IsAbs(a.Package):
+			return fmt.Errorf("the package of %s is not a full path", a.Name)
+		}
+		seen[a.Name] = true
+		for _, permission := range a.Permissions {
+			if !slices.Contains(permissions, permission) {
+				return fmt.Errorf("%s has the unknown permission %q", a.Name, permission)
+			}
+		}
+	}
+	return nil
 }
 
 // Allows reports whether the application may ever have a permission.
@@ -35,22 +82,4 @@ func (a Application) Allows(permission Permission) bool {
 // IsFor reports whether a user has the application.
 func (a Application) IsFor(user string) bool {
 	return len(a.Users) == 0 || slices.Contains(a.Users, user)
-}
-
-// User is an account of the machine.
-type User struct {
-	Name  string `json:"name"`
-	UID   uint32 `json:"uid"`
-	Group string `json:"group"`
-	// Shell is empty for accounts that nobody can log in to.
-	Shell string `json:"shell,omitempty"`
-}
-
-// CanLogIn reports whether the account belongs to a person.
-func (u User) CanLogIn() bool { return u.Shell != "" }
-
-// Group is a group of accounts.
-type Group struct {
-	Name string `json:"name"`
-	GID  uint32 `json:"gid"`
 }

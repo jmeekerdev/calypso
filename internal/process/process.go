@@ -1,4 +1,4 @@
-// Package process describes a program that the daemon starts for a person.
+// Package process starts isolated programs for the daemon, each in a control group of its own.
 package process
 
 import (
@@ -12,8 +12,6 @@ import (
 type Application struct {
 	// Name is never used twice.
 	Name string
-	// User is whose limits count for it.
-	User string
 	Spec confine.Spec
 	// Output and Errors are where it writes.
 	Output, Errors *os.File

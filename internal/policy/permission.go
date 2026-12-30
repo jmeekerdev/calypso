@@ -25,3 +25,7 @@ const (
 func (p Permission) Asks() bool {
 	return p == Microphone || p == Camera || p == Location || p == ScreenCapture
 }
+
+var permissions = []Permission{
+	NetworkClient, NetworkServer, AudioPlayback, Microphone, Camera, Location, ScreenCapture, X11, InnerSandbox, GPUGraphics, GPUCompute, NPU,
+}

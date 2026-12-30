@@ -2,38 +2,59 @@
 package applications
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"strings"
 
-	"github.com/jmeekerdev/calypso/internal/layout"
 	"github.com/jmeekerdev/calypso/internal/policy"
 )
 
+// Directories of a package. Menu entries and services of the message bus are called like the application's names there.
+const (
+	programs    = "bin"
+	menuEntries = "share/applications"
+	busServices = "share/dbus-1/services"
+)
+
 // find returns the application whose program a user gets by a name. Different users can have different applications with the same one.
-func find(m policy.Policy, root, user, program string) (policy.Application, error) {
+func find(m policy.Policy, user, program string) (policy.Application, error) {
 	if program == "" || program == "." || program == ".." || strings.ContainsAny(program, "/\x00") {
 		return policy.Application{}, fmt.Errorf("%q is not the name of a program", program)
 	}
-	for _, p := range m.Applications {
-		if p.Trusted || !p.IsFor(user) {
-			continue
-		}
-		if _, err := os.Lstat(filepath.Join(root, layout.ApplicationPrograms, p.Name, "usr/bin", program)); err == nil {
+	for _, p := range isolated(m, user) {
+		if _, err := os.Lstat(filepath.Join(p.Package, programs, program)); err == nil {
 			return p, nil
 		}
 	}
 	return policy.Application{}, fmt.Errorf("%s has no application %s", user, program)
 }
 
-// layers are the real programs of an application, which appear in place of our starter.
-func layers(application string) []string {
-	return []string{filepath.Join(layout.ApplicationPrograms, application, "usr")}
-}
+// ownName is what the message bus accepts.
+var ownName = regexp.MustCompile(`^[A-Za-z_-][A-Za-z0-9_-]*(\.[A-Za-z_-][A-Za-z0-9_-]*)+$`)
 
-// busNames reads what was found out about the application.
-func busNames(root, application string) ([]string, error) {
-	data, err := os.ReadFile(filepath.Join(root, layout.ApplicationPrograms, application, layout.ApplicationNames))
-	return strings.Fields(string(data)), err
+// reserved names have standard services, for which no application may stand in.
+const reserved = "org.freedesktop."
+
+// busNames lists the names that the application may have on the message bus.
+func busNames(p policy.Application) ([]string, error) {
+	names := []string{"org.mpris.MediaPlayer2." + strings.ReplaceAll(p.Name, ".", "_")}
+	for directory, extension := range map[string]string{menuEntries: ".desktop", busServices: ".service"} {
+		entries, err := os.ReadDir(filepath.Join(p.Package, directory))
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return nil, err
+		}
+		for _, entry := range entries {
+			name, found := strings.CutSuffix(entry.Name(), extension)
+			if found && ownName.MatchString(name) && !strings.HasPrefix(name, reserved) {
+				names = append(names, name)
+			}
+		}
+	}
+	slices.Sort(names)
+	return slices.Compact(names), nil
 }

@@ -13,6 +13,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/jmeekerdev/calypso/internal/accounts"
 	"github.com/jmeekerdev/calypso/internal/application"
 	"github.com/jmeekerdev/calypso/internal/layout"
 	"github.com/jmeekerdev/calypso/internal/mounts"
@@ -41,11 +42,13 @@ type Program interface {
 
 // Server starts applications for whoever asks, as long as they are logged in.
 type Server struct {
-	// System returns the present policy.
-	System func() policy.Policy
-	// UserOf returns the user in whose session a process runs.
-	UserOf func(pid int) (string, error)
-	Launch func(process.Application) (Program, error)
+	// Policy returns the present one.
+	Policy func() (policy.Policy, error)
+	// UserOf returns the ID of the user in whose session a process runs.
+	UserOf func(pid int) (uint32, error)
+	// Account returns the account with an ID.
+	Account func(uid uint32) (accounts.User, error)
+	Launch  func(process.Application) (Program, error)
 	// Owners returns a user namespace that gives the files of one account to another.
 	Owners func(uid, gid, other uint32) (*os.File, error)
 	Log    func(format string, args ...any)
@@ -67,6 +70,10 @@ func (s *Server) Listen() (*net.UnixListener, error) {
 	s.data.dir, s.runtime.dir, s.answers.dir = layout.ApplicationData, layout.ApplicationRuntime, layout.PermissionStore
 	s.runtime.users, s.count, s.instances = map[uint32]int{}, map[string]int{}, map[int]*instance{}
 	if err := os.MkdirAll(s.runtime.dir, 0o700); err != nil {
+		return nil, err
+	}
+	// After a crash, the old socket is still there.
+	if err := os.Remove(layout.Socket); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return nil, err
 	}
 	listener, err := net.ListenUnix("unixpacket", &net.UnixAddr{Name: layout.Socket, Net: "unixpacket"})
@@ -152,8 +159,12 @@ func (s *Server) serve(socket *net.UnixConn) error {
 }
 
 // choose finds out what to start with which permissions. If it succeeds, leave must follow.
-func (s *Server) choose(user policy.User, r application.Request) (start, error) {
-	p, err := find(s.System(), "", user.Name, r.Program)
+func (s *Server) choose(user accounts.User, r application.Request) (start, error) {
+	m, err := s.Policy()
+	if err != nil {
+		return start{}, err
+	}
+	p, err := find(m, user.Name, r.Program)
 	if err != nil {
 		return start{}, err
 	}
@@ -171,17 +182,22 @@ func (s *Server) choose(user policy.User, r application.Request) (start, error) 
 }
 
 // identify accepts only people in their own sessions, and so neither services nor other applications.
-func (s *Server) identify(client peer.Peer) (policy.User, error) {
-	name, err := s.UserOf(client.PID)
+func (s *Server) identify(client peer.Peer) (accounts.User, error) {
+	uid, err := s.UserOf(client.PID)
 	if err != nil {
-		return policy.User{}, err
+		return accounts.User{}, err
 	}
-	for _, u := range s.System().Users {
-		if u.Name == name && u.UID == client.UID && u.CanLogIn() {
-			return u, nil
-		}
+	if uid != client.UID {
+		return accounts.User{}, errors.New("only the user of this session can start applications in it")
 	}
-	return policy.User{}, fmt.Errorf("only %s can start applications in this session", name)
+	user, err := s.Account(uid)
+	if err == nil && !user.CanLogIn() {
+		err = fmt.Errorf("%s is not a person", user.Name)
+	}
+	if err != nil {
+		return accounts.User{}, err
+	}
+	return user, nil
 }
 
 func (s *Server) enter(user, application string) (name string, err error) {
@@ -211,7 +227,7 @@ func (s *Server) leave(user string) {
 // start is an application that is about to run.
 type start struct {
 	name           string
-	user           policy.User
+	user           accounts.User
 	application    policy.Application  // With only those permissions that it has now.
 	request        application.Request // With arguments that are right inside.
 	remembered     []string
@@ -255,10 +271,6 @@ func (s *Server) run(socket *net.UnixConn, a start) error {
 
 // launch returns a function that gives back what the application has used.
 func (s *Server) launch(connection application.Connection, a start) (*instance, func() error, error) {
-	group, err := groupOf(s.System(), a.user)
-	if err != nil {
-		return nil, nil, err
-	}
 	data, id, err := s.data.open(a.user.UID, a.application.Name)
 	if err != nil {
 		return nil, nil, err
@@ -267,11 +279,11 @@ func (s *Server) launch(connection application.Connection, a start) (*instance, 
 	if err != nil {
 		return nil, nil, err
 	}
-	i := &instance{start: a, borrower: borrower{a.user.UID, group, id, a.starter.Process}, ready: make(chan struct{})}
+	i := &instance{start: a, borrower: borrower{a.user.UID, a.user.GID, id, a.starter.Process}, ready: make(chan struct{})}
 	// It can ask for files as soon as it runs.
 	forget := s.register(a.starter.PID, i)
 	defer close(i.ready)
-	at := places{id: id, data: data, runtime: memory, layers: layers(a.application.Name)}
+	at := places{id: id, data: data, runtime: memory}
 	end, err := s.launchAt(connection, i, at)
 	if err != nil {
 		forget()
@@ -291,7 +303,7 @@ func (s *Server) launchAt(connection application.Connection, i *instance, at pla
 		return nil, err
 	}
 	at.sockets, at.sound = sockets, sockets.path(soundName)
-	started := process.Application{Name: a.name, User: a.user.Name, Output: a.output, Errors: a.errors}
+	started := process.Application{Name: a.name, Output: a.output, Errors: a.errors}
 	files, err := s.prepare(connection, i, &at)
 	defer files.close()
 	if err != nil {
@@ -350,7 +362,7 @@ func offer(connection application.Connection, a start, s *sockets) (application.
 			return application.Decision{}, nil, err
 		}
 	}
-	busNames, err := busNames("", a.application.Name)
+	busNames, err := busNames(a.application)
 	if err != nil {
 		return application.Decision{}, nil, err
 	}

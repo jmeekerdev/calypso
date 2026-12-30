@@ -1,13 +1,12 @@
 package applications
 
 import (
-	"errors"
 	"os"
 	"slices"
 	"sync"
 
+	"github.com/jmeekerdev/calypso/internal/accounts"
 	"github.com/jmeekerdev/calypso/internal/application"
-	"github.com/jmeekerdev/calypso/internal/policy"
 )
 
 // instance is a running application.
@@ -49,7 +48,7 @@ func (s *Server) find(request application.Share) *instance {
 }
 
 // share tells users about their own applications, and shows more files to them.
-func (s *Server) share(user policy.User, request application.Share, starter *os.File, files []*os.File) application.Shared {
+func (s *Server) share(user accounts.User, request application.Share, starter *os.File, files []*os.File) application.Shared {
 	i := s.find(request)
 	if i == nil || i.user.UID != user.UID {
 		return application.Shared{}
@@ -98,13 +97,4 @@ func withRecent(list, recent []string, most int) []string {
 		}
 	}
 	return list[max(0, len(list)-most):]
-}
-
-func groupOf(m policy.Policy, user policy.User) (uint32, error) {
-	for _, g := range m.Groups {
-		if g.Name == user.Group {
-			return g.GID, nil
-		}
-	}
-	return 0, errors.New("the user has no group")
 }

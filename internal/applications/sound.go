@@ -16,7 +16,7 @@ func soundSpec(s confine.Spec, at places) confine.Spec {
 	return confine.Spec{
 		Command: []string{soundServer}, UID: s.UID, GID: s.GID, Listens: true,
 		Environment: []string{
-			"PATH=/usr/bin", "HOME=/", "LISTEN_FDS=1", "PULSE_RUNTIME_PATH=" + filepath.Dir(at.sound),
+			"PATH=" + layout.ProgramPath, "HOME=/", "LISTEN_FDS=1", "PULSE_RUNTIME_PATH=" + filepath.Dir(at.sound),
 			"XDG_RUNTIME_DIR=/run", "PIPEWIRE_REMOTE=" + layout.ApplicationSound,
 		},
 		Application: confine.Application{

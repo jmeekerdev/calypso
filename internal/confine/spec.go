@@ -45,8 +45,6 @@ type Application struct {
 	Graphics bool `json:"graphics"`
 	// IsolatesParts allows the program to put parts of itself into namespaces with even fewer rights.
 	IsolatesParts bool `json:"isolatesParts"`
-	// Layers are directories that are put over /usr, the first one on top.
-	Layers []string `json:"layers"`
 	// Shown are files and directories that the program finds at other places than they are.
 	Shown []Shown `json:"shown"`
 	// Files have another content for this program than for others.

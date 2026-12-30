@@ -7,6 +7,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/jmeekerdev/calypso/internal/accounts"
 	"github.com/jmeekerdev/calypso/internal/application"
 	"github.com/jmeekerdev/calypso/internal/policy"
 )
@@ -62,11 +63,11 @@ func TestArgumentsNameFilesInside(t *testing.T) {
 
 func TestOnlyOwnRunningApplicationsAreShared(t *testing.T) {
 	s := Server{instances: map[int]*instance{}}
-	i := &instance{start: start{name: "app-notes-1", user: policy.User{UID: 1000}, application: policy.Application{Name: "notes"}}, ready: make(chan struct{}), program: fake{}}
+	i := &instance{start: start{name: "app-notes-1", user: accounts.User{UID: 1000}, application: policy.Application{Name: "notes"}}, ready: make(chan struct{}), program: fake{}}
 	close(i.ready)
 	forget := s.register(7, i)
 	ask := func(uid uint32, r application.Share, files ...*os.File) application.Shared {
-		return s.share(policy.User{UID: uid}, r, nil, files)
+		return s.share(accounts.User{UID: uid}, r, nil, files)
 	}
 	if got := ask(1000, application.Share{PID: 7}); got.Application != "notes" || got.Instance != "app-notes-1" || got.Error != "" {
 		t.Errorf("got %+v", got)

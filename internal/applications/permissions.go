@@ -12,9 +12,9 @@ import (
 	"strconv"
 	"sync"
 
+	"github.com/jmeekerdev/calypso/internal/accounts"
 	"github.com/jmeekerdev/calypso/internal/application"
 	"github.com/jmeekerdev/calypso/internal/files"
-	"github.com/jmeekerdev/calypso/internal/layout"
 	"github.com/jmeekerdev/calypso/internal/policy"
 )
 
@@ -129,12 +129,9 @@ func (g given) asks(p policy.Application, permission policy.Permission) bool {
 	return slices.Contains(g.states(p), application.State{Permission: permission, Answer: application.Unanswered})
 }
 
-// isolated returns the applications of a user, which are the packages with programs that only the daemon can reach.
-func isolated(m policy.Policy, root, user string) []policy.Application {
-	return slices.DeleteFunc(slices.Clone(m.Applications), func(p policy.Application) bool {
-		_, err := os.Stat(filepath.Join(root, layout.ApplicationPrograms, p.Name))
-		return p.Trusted || !p.IsFor(user) || err != nil
-	})
+// isolated returns the applications of a user.
+func isolated(m policy.Policy, user string) []policy.Application {
+	return slices.DeleteFunc(slices.Clone(m.Applications), func(p policy.Application) bool { return !p.IsFor(user) })
 }
 
 func checkChange(applications []policy.Application, c application.Change) error {
@@ -162,11 +159,15 @@ func checkChange(applications []policy.Application, c application.Change) error 
 }
 
 // manage answers with the applications of a user and their permissions, after a change if there is one.
-func (s *Server) manage(user policy.User, problem error, m application.Manage) application.Managed {
+func (s *Server) manage(user accounts.User, problem error, m application.Manage) application.Managed {
 	if problem != nil {
 		return application.Managed{Error: problem.Error()}
 	}
-	list := isolated(s.System(), "", user.Name)
+	system, err := s.Policy()
+	if err != nil {
+		return application.Managed{Error: err.Error()}
+	}
+	list := isolated(system, user.Name)
 	if m.Change != nil {
 		if err := checkChange(list, *m.Change); err != nil {
 			return application.Managed{Error: err.Error()}

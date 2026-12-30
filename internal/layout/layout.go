@@ -21,6 +21,12 @@ const UsersDir = "/run/user"
 // ResolverFile tells programs which name servers there are.
 const ResolverFile = "/etc/resolv.conf"
 
+// AccountsFile lists the users of the machine.
+const AccountsFile = "/etc/passwd"
+
+// PolicyFile says which applications are isolated. Changes count from the next start of an application.
+var PolicyFile = "/etc/" + brand.Name + "/policy.json"
+
 // What belongs to the daemon. Only root can enter the directories.
 var (
 	RuntimeDir = "/run/" + brand.Name
@@ -37,10 +43,10 @@ var (
 )
 
 const (
-	// ApplicationPrograms has a directory for each isolated application with its real programs.
-	ApplicationPrograms = "/applications"
-	// ApplicationNames is a file next to them with the names that the application may have on the message bus.
-	ApplicationNames = "names"
+	// ProgramPath is where the system has its programs.
+	ProgramPath = "/run/current-system/sw/bin:/usr/bin:/bin"
+	// DataPath has their icons, themes and the like.
+	DataPath = "/run/current-system/sw/share:/usr/share"
 )
 
 // Paths that an application sees.

@@ -8,6 +8,7 @@ Run these inside `nix develop`, because Go is not installed on the machine:
 
 - `go test -race ./...`
 - `golangci-lint run` (cyclomatic complexity up to 12, US spelling)
+- `nix build .#checks.x86_64-linux.application -L` (VM test, about half a minute; Nix sees new files only after `git add`)
 - `CGO_ENABLED=0 go build -o bin/ ./cmd/...`
 
 ## Rules

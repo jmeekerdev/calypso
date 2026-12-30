@@ -81,15 +81,11 @@ func TestDamagedAnswersGrantNothing(t *testing.T) {
 }
 
 func TestOnlyDeclaredPermissionsCanBeAnswered(t *testing.T) {
-	root := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(root, "applications/voice"), 0o755); err != nil {
-		t.Fatal(err)
-	}
 	m := policy.Policy{Applications: []policy.Application{
-		{Name: "library"}, {Name: "terminal", Trusted: true}, {Name: "voice", Permissions: []policy.Permission{policy.Microphone}, Users: []string{"ann"}},
+		{Name: "library", Users: []string{"bob"}}, {Name: "voice", Permissions: []policy.Permission{policy.Microphone}, Users: []string{"ann"}},
 	}}
-	list := isolated(m, root, "ann")
-	if len(list) != 1 || list[0].Name != "voice" || len(isolated(m, root, "bob")) != 0 {
+	list := isolated(m, "ann")
+	if len(list) != 1 || list[0].Name != "voice" || len(isolated(m, "eve")) != 0 {
 		t.Fatalf("applications %+v", list)
 	}
 	for _, tc := range []struct {

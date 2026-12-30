@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 	"syscall"
 
 	"github.com/jmeekerdev/calypso/internal/mounts"
@@ -17,25 +16,12 @@ const ownFiles = "/run/files"
 // finish completes the files that the program sees.
 func (s Spec) finish(root string) error {
 	stored := root + ownFiles
-	if len(s.Layers) > 0 {
-		if err := mounts.At("overlay", root+"/usr", "overlay", syscall.MS_RDONLY|syscall.MS_NOSUID|syscall.MS_NODEV, s.layers(root)); err != nil {
-			return err
-		}
-	}
 	for path := range s.Files {
 		if err := errors.Join(mounts.Bind(stored+path, root+path), mounts.Protect(root+path)); err != nil {
 			return err
 		}
 	}
 	return mounts.ProtectPrograms(root)
-}
-
-func (s Spec) layers(root string) string {
-	var directories []string
-	for _, layer := range s.Layers {
-		directories = append(directories, root+layer)
-	}
-	return "lowerdir=" + strings.Join(append(directories, root+"/usr"), ":")
 }
 
 func (s Spec) storeFiles(root string) error {

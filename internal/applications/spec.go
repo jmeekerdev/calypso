@@ -16,7 +16,6 @@ import (
 type places struct {
 	id            uint32
 	data, runtime string
-	layers        []string
 	// accepted names those sockets on which somebody listens.
 	sockets  *sockets
 	accepted []string
@@ -41,14 +40,14 @@ var ways = map[string]struct {
 func spec(p policy.Application, r application.Request, at places) confine.Spec {
 	runtimeDir := runtimedir.Path(at.id)
 	s := confine.Spec{
-		Command: append([]string{filepath.Join("/usr/bin", r.Program)}, r.Arguments...), UID: at.id, GID: at.id,
+		Command: append([]string{filepath.Join(p.Package, programs, r.Program)}, r.Arguments...), UID: at.id, GID: at.id,
 		Environment: append(application.Harmless(r.Environment),
-			"PATH=/usr/bin", "HOME="+layout.ApplicationHome, "USER=user", "LOGNAME=user", "XDG_RUNTIME_DIR="+runtimeDir),
+			"PATH="+layout.ProgramPath, "XDG_DATA_DIRS="+layout.DataPath, "HOME="+layout.ApplicationHome, "USER=user", "LOGNAME=user", "XDG_RUNTIME_DIR="+runtimeDir),
 		Client: p.Allows(policy.NetworkClient), Server: p.Allows(policy.NetworkServer),
 		Application: confine.Application{
 			Graphics:      p.Allows(policy.GPUGraphics) || p.Allows(policy.GPUCompute),
 			IsolatesParts: p.Allows(policy.InnerSandbox),
-			Home:          layout.ApplicationHome, Layers: at.layers, Files: accountFiles(at.id),
+			Home:          layout.ApplicationHome, Files: accountFiles(at.id),
 			Shown: []confine.Shown{
 				{Source: at.data, Target: layout.ApplicationHome, Directory: true}, {Source: at.runtime, Target: runtimeDir, Directory: true},
 			},
@@ -74,7 +73,7 @@ func spec(p policy.Application, r application.Request, at places) confine.Spec {
 // accountFiles name the application's own account, which no other list has, and nobody else.
 func accountFiles(id uint32) map[string]string {
 	return map[string]string{
-		"/etc/passwd": fmt.Sprintf("root:x:0:0::/root:/nonexistent\nuser:x:%d:%d::%s:/usr/bin/sh\n", id, id, layout.ApplicationHome),
+		"/etc/passwd": fmt.Sprintf("root:x:0:0::/root:/nonexistent\nuser:x:%d:%d::%s:/bin/sh\n", id, id, layout.ApplicationHome),
 		"/etc/group":  fmt.Sprintf("root:x:0:\nuser:x:%d:\n", id),
 	}
 }

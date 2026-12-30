@@ -21,6 +21,12 @@ var deviceLinks = map[string]string{
 	"fd": "/proc/self/fd", "stdin": "/proc/self/fd/0", "stdout": "/proc/self/fd/1", "stderr": "/proc/self/fd/2", "ptmx": "pts/ptmx",
 }
 
+// systemDirectories have programs and settings, and no data of anybody. Which of them exist depends on the distribution.
+var systemDirectories = []string{"/bin", "/etc", "/lib", "/lib32", "/lib64", "/nix/store", "/sbin", "/usr"}
+
+// systemLinks are how NixOS finds its present programs and graphics drivers.
+var systemLinks = []string{"/run/current-system", "/run/opengl-driver", "/run/opengl-driver-32"}
+
 // enterView replaces the root with one that has the system's files, but no data and devices of others.
 func (s Spec) enterView() error {
 	if err := syscall.Mount("", "/", "", syscall.MS_REC|syscall.MS_PRIVATE, ""); err != nil {
@@ -31,17 +37,54 @@ func (s Spec) enterView() error {
 		return fmt.Errorf("separate control groups: %w", err)
 	}
 	root := layout.NextRoot
-	if err := mounts.Bind("/", root); err != nil {
-		return err
-	}
 	for _, step := range []func(string) error{
-		s.mountKernelFiles, mountDevices, s.showGraphics, mountEmpty, s.showResolver, s.show, s.showLent, protectData, s.storeFiles, s.finish,
+		showSystem, s.mountKernelFiles, mountDevices, s.showGraphics, mountEmpty, showSystemLinks, s.showResolver, s.show, s.showLent, protectData, s.storeFiles, s.finish,
 	} {
 		if err := step(root); err != nil {
 			return err
 		}
 	}
 	return mounts.Pivot(root)
+}
+
+// showSystem starts with nothing, so that whatever else a machine has stays hidden.
+func showSystem(root string) error {
+	if err := mounts.At("tmpfs", root, "tmpfs", syscall.MS_NOSUID|syscall.MS_NODEV, "mode=0755,size=1m"); err != nil {
+		return err
+	}
+	for _, path := range systemDirectories {
+		information, err := os.Lstat(path)
+		switch {
+		case errors.Is(err, os.ErrNotExist):
+		case err != nil:
+			return err
+		case !information.IsDir():
+			err = copyLink(path, root+path)
+		default:
+			err = errors.Join(os.MkdirAll(root+path, 0o755), mounts.Bind(path, root+path), mounts.ProtectPrograms(root+path))
+		}
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+	}
+	return nil
+}
+
+func showSystemLinks(root string) error {
+	for _, path := range systemLinks {
+		if err := copyLink(path, root+path); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+	}
+	return nil
+}
+
+func copyLink(path, copied string) error {
+	target, err := os.Readlink(path)
+	if err != nil {
+		return err
+	}
+	return os.Symlink(target, copied)
 }
 
 // kernelControls are the parts of /proc that belong to the machine and not to a process.

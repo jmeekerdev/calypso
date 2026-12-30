@@ -4,16 +4,31 @@
   inputs.nixpkgs.url = "https://channels.nixos.org/nixpkgs-unstable/nixexprs.tar.zst";
 
   outputs =
-    { nixpkgs, ... }:
+    { self, nixpkgs, ... }:
     let
-      pkgs = nixpkgs.legacyPackages.x86_64-linux;
+      system = "x86_64-linux";
+      pkgs = nixpkgs.legacyPackages.${system};
     in
     {
-      devShells.x86_64-linux.default = pkgs.mkShell {
+      packages.${system}.default = pkgs.callPackage ./nix/package.nix { };
+
+      nixosModules.default = {
+        imports = [ ./nix/module.nix ];
+        programs.calypso.package = nixpkgs.lib.mkDefault self.packages.${system}.default;
+      };
+
+      checks.${system}.application = pkgs.testers.runNixOSTest {
+        imports = [ ./tests/application.nix ];
+        nodes.machine.imports = [ self.nixosModules.default ];
+      };
+
+      devShells.${system}.default = pkgs.mkShell {
         packages = [
           pkgs.go
           pkgs.gopls
           pkgs.golangci-lint
+          pkgs.shellcheck
+          pkgs.ruff
         ];
         GOTOOLCHAIN = "local";
       };

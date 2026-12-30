@@ -1,6 +1,8 @@
 package policy_test
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/jmeekerdev/calypso/internal/policy"
@@ -32,5 +34,33 @@ func TestPermissionsAboutPrivacyAsk(t *testing.T) {
 		if got := permission.Asks(); got != want {
 			t.Errorf("%s: got %v", permission, got)
 		}
+	}
+}
+
+func TestWrongPoliciesAreRefused(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "policy.json")
+	for content, want := range map[string]bool{
+		`{"applications": [{"name": "notes", "package": "/a", "permissions": ["gpu.graphics"], "users": ["ann"]}]}`: true,
+		`{}`: true, ``: false,
+		`{"applications": [{"name": "notes", "package": "a"}]}`:                                 false,
+		`{"applications": [{"name": "../notes", "package": "/a"}]}`:                             false,
+		`{"applications": [{"name": "", "package": "/a"}]}`:                                     false,
+		`{"applications": [{"name": "a", "package": "/a"}, {"name": "a", "package": "/b"}]}`:    false,
+		`{"applications": [{"name": "notes", "package": "/a", "permissions": ["everything"]}]}`: false,
+		`{"applications": [{"name": "notes", "package": "/a", "user": ["ann"]}]}`:               false,
+	} {
+		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if p, err := policy.Load(path); (err == nil) != want || err != nil && len(p.Applications) > 0 {
+			t.Errorf("%s: got %+v, %v", content, p, err)
+		}
+	}
+}
+
+func TestIDsAvoidThoseOfContainers(t *testing.T) {
+	const lastSubordinate, firstForeign = 100000 + 29000*65536 - 1, 2147352576
+	if policy.FirstApplicationID <= lastSubordinate || policy.LastApplicationID >= firstForeign {
+		t.Error("NixOS or systemd uses some of the IDs")
 	}
 }

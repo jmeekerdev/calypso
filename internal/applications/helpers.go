@@ -48,7 +48,7 @@ func (s *Server) serveHelpers(a start, list []helper, at places) (stop func(), e
 			stop()
 			return nil, err
 		}
-		stops = append(stops, s.serveHelper(process.Application{Name: a.name + "-" + h.name, User: a.user.Name, Spec: h.spec}, socket))
+		stops = append(stops, s.serveHelper(process.Application{Name: a.name + "-" + h.name, Spec: h.spec}, socket))
 	}
 	return stop, nil
 }

@@ -32,7 +32,7 @@ func x11Spec(s confine.Spec, at places) confine.Spec {
 	return confine.Spec{
 		Command: []string{xServer, x11Display, "-listenfd", "3", "-glamor", drawing}, UID: s.UID, GID: s.GID, Listens: true,
 		// It creates files in its runtime directory. Nobody else sees them there.
-		Environment: []string{"PATH=/usr/bin", "HOME=/", "XDG_RUNTIME_DIR=/tmp", "WAYLAND_DISPLAY=" + layout.ApplicationDisplay},
+		Environment: []string{"PATH=" + layout.ProgramPath, "HOME=/", "XDG_RUNTIME_DIR=/tmp", "WAYLAND_DISPLAY=" + layout.ApplicationDisplay},
 		Application: confine.Application{
 			Graphics: s.Graphics, Files: s.Files,
 			Shown: []confine.Shown{{Source: at.sockets.path(application.Display), Target: layout.ApplicationDisplay}},

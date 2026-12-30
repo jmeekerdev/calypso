@@ -1,0 +1,115 @@
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
+let
+  inherit (lib) mkOption types;
+  cfg = config.programs.calypso;
+
+  permissions = [
+    "network.client"
+    "network.server"
+    "audio.playback"
+    "microphone"
+    "camera"
+    "location"
+    "screen.capture"
+    "x11"
+    "sandbox.inner"
+    "gpu.graphics"
+    "gpu.compute"
+    "npu"
+  ];
+
+  application = types.submodule {
+    options = {
+      package = mkOption {
+        type = types.package;
+        description = "The package whose programs are isolated. It must not be installed in another way, too.";
+      };
+      permissions = mkOption {
+        type = types.listOf (types.enum permissions);
+        default = [ ];
+        description = "All that the application may ever have.";
+      };
+      users = mkOption {
+        type = types.listOf types.str;
+        default = [ ];
+        description = "Who has the application, or everyone if the list is empty.";
+      };
+    };
+  };
+
+  isolated = lib.mapAttrs (
+    name: app:
+    pkgs.runCommand "${name}-isolated" {
+      nativeBuildInputs = [ cfg.package ];
+      meta = lib.optionalAttrs (app.package.meta ? mainProgram) { inherit (app.package.meta) mainProgram; };
+    } "calypso-wrap ${app.package} ${cfg.package}/bin/calypso-run $out"
+  ) cfg.applications;
+
+  policy.applications = lib.mapAttrsToList (name: app: {
+    inherit name;
+    package = "${app.package}";
+    inherit (app) permissions users;
+  }) cfg.applications;
+
+  forEveryone = lib.filterAttrs (_: app: app.users == [ ]) cfg.applications;
+  packagesOf = user: lib.attrValues (lib.filterAttrs (name: _: lib.elem user cfg.applications.${name}.users) isolated);
+  installed = map (p: "${p}") config.environment.systemPackages;
+in
+{
+  options.programs.calypso = {
+    enable = lib.mkEnableOption "Calypso, which isolates desktop applications";
+    package = mkOption {
+      type = types.package;
+      description = "The package with Calypso itself.";
+    };
+    applications = mkOption {
+      type = types.attrsOf application;
+      default = { };
+      description = "The applications that run isolated, by their names.";
+    };
+  };
+
+  config = lib.mkIf cfg.enable {
+    assertions = [
+      {
+        assertion = config.boot.kernelPackages.kernelAtLeast "7.4";
+        message = "Calypso needs Linux 7.4 or newer, whose Landlock can forbid namespaces. Set boot.kernelPackages = pkgs.linuxPackages_latest.";
+      }
+    ]
+    ++ lib.mapAttrsToList (name: app: {
+      assertion = !lib.elem "${app.package}" installed;
+      message = "The package of the isolated application ${name} is also in environment.systemPackages, where it would run without isolation.";
+    }) cfg.applications;
+
+    environment.etc."calypso/policy.json".text = builtins.toJSON policy;
+    environment.systemPackages = lib.attrValues (lib.intersectAttrs forEveryone isolated);
+    users.users = lib.genAttrs (lib.unique (lib.concatMap (app: app.users) (lib.attrValues cfg.applications))) (
+      user: { packages = packagesOf user; }
+    );
+
+    systemd.services.calypsod = {
+      description = "Starts isolated applications";
+      wantedBy = [ "multi-user.target" ];
+      # A restart ends all applications, with everything in them that has not been saved.
+      restartIfChanged = false;
+      serviceConfig = {
+        Type = "notify";
+        ExecStart = "${cfg.package}/bin/calypsod";
+        Restart = "on-failure";
+        Delegate = true;
+        DelegateSubgroup = "daemon";
+        PrivateMounts = true;
+        RuntimeDirectory = "calypso";
+        RuntimeDirectoryMode = "0700";
+        StateDirectory = "calypso";
+        StateDirectoryMode = "0700";
+        TasksMax = "infinity";
+      };
+    };
+  };
+}
