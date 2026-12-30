@@ -108,6 +108,19 @@ The same filter has a list of sockets, by family, type and protocol. The kernel 
 - Internet protocols other than TCP and UDP, such as SCTP and Multipath TCP. Landlock does not check them, so they would get around the network permissions. `ping` does not work either.
 - All of netlink but addresses and routes, and that only with a network permission. The rest includes the firewall, the connections of others, and events of devices.
 
+## Servers on the same machine
+
+With `network.client`, applications reach other machines, but not the servers on this one, which often trust whoever connects. Exceptions are the TCP ports in `localPorts`, and name servers at port 53.
+
+- The daemon puts a table into nftables that refuses such connections from the UIDs of applications, at every address of the machine. `nft list table inet calypso` shows it. Without it, the daemon does not start.
+- The table belongs to the daemon, so nothing else can change it, not even `nft flush ruleset`. If the daemon crashes, the table stays until the next one replaces it.
+- Applications do not reach each other in this way either, or themselves, except at ports in `localPorts`. Other programs do reach an application with `network.server`.
+- `localPorts` counts from the next start of the application, also for its copies that already run.
+- **Still reachable:** the local network, and with it containers and virtual machines that have addresses of their own. What a server announces to the whole local network can also be heard.
+- **Still visible:** hardware addresses of network cards and the connections of others, in `/proc/net` and through netlink.
+- **Why not a network namespace:** it would hide those too, but it needs forwarding, name servers and the same rules as well, and applications would no longer notice another network.
+- **Why not `IPAddressDeny=` of systemd:** it knows only fixed addresses, so servers stay reachable at the address in the local network. It would also keep applications without a network from talking to themselves.
+
 ## On NixOS
 
 ```nix

@@ -62,6 +62,10 @@ in
       # Firefox needs to create a second file next to each that it downloads.
       folders = [ "Downloads" ];
       sockets = [ "hub/browser.sock" ];
+      localPorts = [
+        8080
+        8443
+      ];
     };
 
     systemd.user.sockets.hub = {

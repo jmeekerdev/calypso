@@ -1,4 +1,6 @@
-machine.wait_for_unit("web.service")
+for port in [8080, 8090]:
+    machine.wait_for_open_port(port)
+machine.wait_for_open_port(8080, "10.99.0.2")
 
 with subtest("the desktop itself reaches what is hidden from applications"):
     in_session(
@@ -13,7 +15,8 @@ with subtest("an application without permissions reaches only its own data"):
     expect(first, user_files="no", machine_files="no", build="no")
     expect(first, write_etc="no", write_store="no", namespaces="no")
     expect(first, environment="no", others="no")
-    expect(first, connect="no", listen="yes", graphics="no", argument="no")
+    expect(first, connect="no", own_address="no", declared_port="no", elsewhere="no")
+    expect(first, listen="yes", graphics="no", argument="no")
     assert "srv" not in first["root"].split(), first["root"]
     assert "calypso.sock" not in first["run"].split(), first["run"]
 
@@ -85,11 +88,21 @@ with subtest("data stays, and belongs to one application"):
     assert permitted["uid"] != first["uid"] and not permitted["data"], permitted
 
 with subtest("permissions add the network and the graphics card"):
-    expect(permitted, connect="yes", listen="yes", graphics="yes", drivers="yes", names="yes", certificates="yes")
+    expect(permitted, elsewhere="yes", listen="yes", graphics="yes", drivers="yes", names="yes", certificates="yes")
     assert "/sys/dev/char/226:128" in permitted["sys"] and "/vendor" in permitted["sys"], permitted["sys"]
     assert "card" not in permitted["sys"] and "net" not in permitted["sys"], permitted["sys"]
     assert {"resolv.conf", "ssl"} <= set(permitted["etc"].split()), permitted["etc"]
     assert not {"nixos", "static", "subuid", "alsa"} & set(permitted["etc"].split()), permitted["etc"]
+
+with subtest("an application reaches only those servers on the machine that are declared"):
+    in_session("bash -c 'exec 3<>/dev/tcp/127.0.0.1/8080 4<>/dev/tcp/10.99.0.1/8080'")
+    assert machine.succeed("cat /tmp/ended").strip() == "0"
+    expect(permitted, connect="no", own_address="no", declared_port="yes")
+
+with subtest("the rules survive when others remove theirs"):
+    machine.succeed("nft flush ruleset && nft list table inet calypso")
+    machine.fail("nft delete table inet calypso")
+    expect(probe("probe-permitted"), connect="no", own_address="no", declared_port="yes")
 
 with subtest("an application reaches only those sockets of the user that are declared"):
     machine.succeed("test -S /run/user/1000/hub/declared.sock && test -S /run/user/1000/hub/other.sock")

@@ -48,11 +48,13 @@ Also done: an allowlist of system calls instead of a list of forbidden ones. A t
 
 Also done: a list of allowed sockets, which leaves local ones, TCP and UDP, and netlink for addresses and routes with a network permission. A test tries about 30 others.
 
-The whole has not had its trial on a real machine yet.
+Also done: a firewall rule keeps applications with `network.client` away from servers on the machine itself, except for ports in `localPorts`. The user chose it over a network namespace and systemd's `IPAddressDeny=`; the reasons are in `design.md`.
+
+The system calls, sockets and firewall rule have not had their trial on a real machine yet.
 
 Left, in the order of `audit.md`, together with tests that attack:
 
-1. No connections to servers on the machine itself with `network.client`. Such applications also still see the hardware addresses of network cards and the connections of others, in `/proc/net` and through netlink. To compare: a network namespace, which hides those too but needs forwarding; a firewall rule for the UIDs; systemd's `IPAddressDeny=`, which uses eBPF.
+1. With `network.client`, applications still see the hardware addresses of network cards and the connections of others, in `/proc/net` and through netlink.
 2. Fuzzing the message bus filter, the protocols and the portal.
 
 This comes next, before Firefox has had to deal with the whole internet for long.

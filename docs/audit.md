@@ -31,7 +31,7 @@ The application sandbox is the strongest part of the project, and structurally c
    - Applications with `network.client` will probably reach Bluetooth sockets once BlueZ lands. This is unconfirmed.
    - Recommendation: allow only local and internet sockets unless a permission says otherwise.
 
-3. **`network.client` shares the machine's network.**
+3. **`network.client` shares the machine's network.** Solved for servers on the machine itself; the local network and what `/proc/net` shows remain.
    - The application reaches every service on localhost and the whole local network. The design doc lists this as known.
    - Recommendation: a firewall rule that drops loopback traffic from application UIDs closes most of it cheaply.
 

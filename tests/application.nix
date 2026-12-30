@@ -19,6 +19,12 @@ let
       text = builtins.readFile ./probe.sh;
     };
 
+  webServerCommand = "${lib.getExe pkgs.python3} -m http.server --bind 0.0.0.0 --directory /var/empty";
+  webServer = port: {
+    wantedBy = [ "multi-user.target" ];
+    serviceConfig.ExecStart = "${webServerCommand} ${toString port}";
+  };
+
   client = import ./client.nix { inherit pkgs lib; };
 
   # Opens links without isolation, and only writes down which.
@@ -53,6 +59,7 @@ in
         ];
         folders = [ "shared" ];
         sockets = [ "hub/declared.sock" ];
+        localPorts = [ 8090 ];
       };
       probe-bob = {
         package = probe "probe-bob";
@@ -60,7 +67,10 @@ in
       };
     };
 
-    environment.systemPackages = [ browser ];
+    environment.systemPackages = [
+      browser
+      pkgs.nftables
+    ];
     time.timeZone = "America/Denver";
     networking.hostName = "secretive";
 
@@ -78,10 +88,14 @@ in
       };
     });
 
-    # Something on the machine that an application could connect to.
-    systemd.services.web = {
-      wantedBy = [ "multi-user.target" ];
-      serviceConfig.ExecStart = "${lib.getExe pkgs.python3} -m http.server --bind 127.0.0.1 --directory /var/empty 8080";
+    # Servers on the machine that an application could connect to, at all addresses.
+    systemd.services.web = webServer 8080;
+    systemd.services.declared-web = webServer 8090;
+    # The same on what looks like another machine.
+    systemd.services.elsewhere = lib.recursiveUpdate (webServer 8080) {
+      path = [ pkgs.iproute2 ];
+      preStart = builtins.readFile ./elsewhere.sh;
+      serviceConfig.ExecStart = "${pkgs.iproute2}/bin/ip netns exec elsewhere ${webServerCommand} 8080";
     };
     systemd.tmpfiles.rules = [
       "f /srv/secret 0644 root root - secret"

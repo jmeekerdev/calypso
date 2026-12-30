@@ -51,7 +51,9 @@ type Server struct {
 	Launch  func(process.Application) (Program, error)
 	// Owners returns a user namespace that gives the files of one account to another.
 	Owners func(uid, gid, other uint32) (*os.File, error)
-	Log    func(format string, args ...any)
+	// OpenPorts lets an account reach these TCP ports of the machine itself, and no others.
+	OpenPorts func(id uint32, ports []uint16) error
+	Log       func(format string, args ...any)
 
 	data    data
 	runtime runtime
@@ -323,6 +325,9 @@ func (s *Server) launchAt(connection application.Connection, i *instance, at pla
 	}
 	if err := s.showCopies(i); err != nil {
 		s.Log("show files to running copies of %s: %v", a.name, err)
+	}
+	if err := s.OpenPorts(at.id, a.application.LocalPorts); err != nil {
+		return nil, errors.Join(err, release())
 	}
 	if i.program, err = s.Launch(started); err != nil {
 		return nil, errors.Join(err, release())

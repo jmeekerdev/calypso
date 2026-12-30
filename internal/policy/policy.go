@@ -52,6 +52,8 @@ type Application struct {
 	Folders []string `json:"folders,omitempty"`
 	// Sockets of the user that it may use, by their paths in the user's runtime directory. Whoever listens there must expect anything.
 	Sockets []string `json:"sockets,omitempty"`
+	// LocalPorts are those TCP ports of servers on the machine itself that it may reach with NetworkClient. Without them, it reaches none.
+	LocalPorts []uint16 `json:"localPorts,omitempty"`
 }
 
 // Load reads a policy, and refuses one that is wrong anywhere.
@@ -95,6 +97,10 @@ func (a Application) check() error {
 		return fmt.Errorf("%q cannot be the name of an application", a.Name)
 	case !filepath.IsAbs(a.Package) || relative(a.Closure):
 		return fmt.Errorf("the package of %s is not a full path", a.Name)
+	case slices.Contains(a.LocalPorts, 0):
+		return fmt.Errorf("%s cannot have the local port 0", a.Name)
+	case len(a.LocalPorts) > 0 && !a.Allows(NetworkClient):
+		return fmt.Errorf("%s has local ports, but not the permission %s", a.Name, NetworkClient)
 	}
 	for _, permission := range a.Permissions {
 		if !slices.Contains(permissions, permission) {

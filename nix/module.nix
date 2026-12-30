@@ -62,6 +62,12 @@ let
           Whoever listens there takes the application for the user, so this can be a way out of the isolation.
         '';
       };
+      localPorts = mkOption {
+        type = types.listOf (types.ints.between 1 65535);
+        default = [ ];
+        example = [ 3000 ];
+        description = "TCP ports of servers on this machine that the application may reach with network.client. Without them, it reaches only other machines.";
+      };
     };
   };
 
@@ -156,6 +162,7 @@ let
         busNames
         folders
         sockets
+        localPorts
         ;
     }) cfg.applications;
   }
@@ -230,6 +237,10 @@ in
         message = "Calypso needs Linux 7.4 or newer, whose Landlock can forbid namespaces. Set boot.kernelPackages = pkgs.linuxPackages_latest.";
       }
     ]
+    ++ lib.mapAttrsToList (name: app: {
+      assertion = app.localPorts == [ ] || has app [ "network.client" ];
+      message = "The isolated application ${name} has localPorts, which need the permission network.client.";
+    }) cfg.applications
     ++ lib.mapAttrsToList (name: app: {
       assertion = !lib.elem "${app.package}" installed;
       message = "The package of the isolated application ${name} is also in environment.systemPackages, where it would run without isolation.";

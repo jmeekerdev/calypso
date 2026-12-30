@@ -11,6 +11,7 @@ import (
 	"github.com/jmeekerdev/calypso/internal/accounts"
 	"github.com/jmeekerdev/calypso/internal/applications"
 	"github.com/jmeekerdev/calypso/internal/confine"
+	"github.com/jmeekerdev/calypso/internal/firewall"
 	"github.com/jmeekerdev/calypso/internal/layout"
 	"github.com/jmeekerdev/calypso/internal/policy"
 	"github.com/jmeekerdev/calypso/internal/process"
@@ -37,6 +38,11 @@ func run() error {
 	if err := os.MkdirAll(layout.NextRoot, 0o700); err != nil {
 		return err
 	}
+	// Before the first application starts.
+	wall, err := firewall.Protect(policy.FirstApplicationID, policy.LastApplicationID)
+	if err != nil {
+		return err
+	}
 	launcher := process.Launcher{Groups: groups, Log: log}
 	server := &applications.Server{
 		Policy: func() (policy.Policy, error) { return policy.Load(layout.PolicyFile) },
@@ -51,7 +57,7 @@ func run() error {
 			}
 			return running, nil
 		},
-		Owners: process.Owners, Log: log,
+		Owners: process.Owners, OpenPorts: wall.Allow, Log: log,
 	}
 	listener, err := server.Listen()
 	if err != nil {

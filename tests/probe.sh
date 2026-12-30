@@ -7,7 +7,7 @@ try() {
 }
 
 filled() { if [ -d "$1" ]; then [ -n "$(ls -A "$1")" ]; else [ -n "$(head -c 1 "$1" 2>/dev/null)" ]; fi; }
-connects() { (exec 3<>"/dev/tcp/127.0.0.1/$1"); }
+connects() { timeout 2 "$BASH" -c "exec 3<>/dev/tcp/$1/$2"; }
 listens() { timeout 1 nc -l 127.0.0.1 "$1"; [ $? -eq 124 ]; }
 mentions_user() { env | grep -q alice; }
 sees_others() { [ -e /proc/1 ]; }
@@ -50,7 +50,10 @@ try write-store touch /nix/store/new
 try namespaces unshare --user true
 try environment mentions_user
 try others sees_others
-try connect connects 8080
+try connect connects 127.0.0.1 8080
+try own-address connects 10.99.0.1 8080
+try declared-port connects 127.0.0.1 8090
+try elsewhere connects 10.99.0.2 8080
 try listen listens 8081
 try graphics test -e /dev/dri/renderD128
 try portal starts org.freedesktop.portal.Desktop
