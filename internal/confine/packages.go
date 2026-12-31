@@ -36,12 +36,28 @@ func (s Spec) optional() (packages []string) {
 	return packages
 }
 
-// showPackages shows only the files of packages that the program needs, and those that belong to no package.
-func (s Spec) showPackages(source, target string) error {
-	hidden, err := pacman.Hidden(pacman.Database, s.Packages, s.optional())
+// showPackages shows only the files of packages that the program needs. In /usr, there are also those that belong to no package.
+func (s Spec) showPackages(root string) error {
+	view, err := pacman.Look(pacman.Database, s.Packages, s.optional())
 	if err != nil {
 		return err
 	}
+	if err := hideOthers(view.Hidden, sharedDir, root+sharedDir); err != nil {
+		return err
+	}
+	for _, path := range view.Shown {
+		if err := os.MkdirAll(filepath.Dir(root+path), 0o755); err != nil {
+			return err
+		}
+		// pacman can be told to leave out files, which are in its database nevertheless.
+		if err := showProtected(path, root+path); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return fmt.Errorf("show %s: %w", path, err)
+		}
+	}
+	return nil
+}
+
+func hideOthers(hidden []string, source, target string) error {
 	// The other mount covers this one, so that the program never sees it.
 	if err := mounts.At("tmpfs", target, "tmpfs", mounts.Restricted, "mode=0755"); err != nil {
 		return err
@@ -51,7 +67,7 @@ func (s Spec) showPackages(source, target string) error {
 			return fmt.Errorf("hide %s: %w", path, err)
 		}
 	}
-	err = mounts.At("overlay", target, "overlay", syscall.MS_RDONLY|syscall.MS_NOSUID|syscall.MS_NODEV, "lowerdir="+target+":"+source)
+	err := mounts.At("overlay", target, "overlay", syscall.MS_RDONLY|syscall.MS_NOSUID|syscall.MS_NODEV, "lowerdir="+target+":"+source)
 	if err != nil {
 		return fmt.Errorf("hide files of other packages: %w", err)
 	}

@@ -15,11 +15,14 @@ import (
 // Database is where pacman keeps what is installed.
 const Database = "/var/lib/pacman/local"
 
+// Optional is a directory in which some packages have a directory of their own. There are also things that belong to no package.
+const Optional = "/opt"
+
 const (
 	// base is on every machine. Packages do not say what they need of it.
 	base = "base"
-	// shared is the directory that has the files of all programs. Others are not shown anyway.
-	shared = "/usr/"
+	// shared is the directory that has the files of nearly all programs.
+	shared = "/usr"
 )
 
 // Packages are all that are installed.
@@ -32,50 +35,64 @@ type installed struct {
 	files []string
 }
 
-// Hidden returns what programs of these packages cannot need, without what is in a directory that is hidden itself.
-// The optional ones are left out if they are not installed.
-func Hidden(database string, packages, optional []string) ([]string, error) {
+// View is what programs see of the files that packages have. Nothing is listed that is in a listed directory.
+type View struct {
+	// Hidden is what they cannot need of /usr, and Shown is all that they have of /opt.
+	Hidden, Shown []string
+}
+
+// Look returns the view for programs of these packages. The optional ones are left out if they are not installed.
+func Look(database string, packages, optional []string) (View, error) {
 	if len(packages) == 0 {
-		return nil, errors.New("there is no package whose files could be shown")
+		return View{}, errors.New("there is no package whose files could be shown")
 	}
 	all, err := Load(database)
 	if err != nil {
-		return nil, fmt.Errorf("read which packages are installed: %w", err)
+		return View{}, fmt.Errorf("read which packages are installed: %w", err)
 	}
 	providers := providers(all)
 	for _, name := range append([]string{base}, packages...) {
 		if len(providers[name]) == 0 {
-			return nil, fmt.Errorf("the package %s is not installed", name)
+			return View{}, fmt.Errorf("the package %s is not installed", name)
 		}
 	}
 	needed := needed(providers, slices.Concat([]string{base}, packages, optional))
-	shown, others := map[string]bool{}, map[string]bool{}
-	for _, p := range all {
-		list := others
-		if needed[p] {
-			list = shown
-		}
-		p.addShared(list)
-	}
-	maps.DeleteFunc(others, func(file string, _ bool) bool { return shown[file] })
-	var hidden []string
-	for file := range others {
-		if !others[path.Dir(file)] {
-			hidden = append(hidden, file)
-		}
-	}
-	slices.Sort(hidden)
-	return hidden, nil
+	return View{Hidden: outermost(all.split(needed, shared, false)), Shown: outermost(all.split(needed, Optional, true))}, nil
 }
 
-// addShared adds the files in the shared directory, and all directories above them.
-func (p *installed) addShared(list map[string]bool) {
+// split returns the files in a directory that only the needed packages have, or only the others.
+func (all Packages) split(needed map[*installed]bool, directory string, wanted bool) map[string]bool {
+	// The directory itself never belongs to a package alone.
+	found, rest := map[string]bool{}, map[string]bool{directory: true}
+	for _, p := range all {
+		if needed[p] == wanted {
+			p.addFiles(found, directory)
+		} else {
+			p.addFiles(rest, directory)
+		}
+	}
+	maps.DeleteFunc(found, func(file string, _ bool) bool { return rest[file] })
+	return found
+}
+
+func outermost(files map[string]bool) (found []string) {
+	for file := range files {
+		if !files[path.Dir(file)] {
+			found = append(found, file)
+		}
+	}
+	slices.Sort(found)
+	return found
+}
+
+// addFiles adds the files in a directory, and all directories above them.
+func (p *installed) addFiles(list map[string]bool, directory string) {
 	for _, file := range p.files {
-		if !strings.HasPrefix(file, shared) {
+		if !strings.HasPrefix(file, directory+"/") {
 			continue
 		}
 		// The directories are in the database, too, but nothing should depend on it.
-		for file = path.Clean(file); file != "/" && !list[file]; file = path.Dir(file) {
+		for file = path.Clean(file); file != directory && !list[file]; file = path.Dir(file) {
 			list[file] = true
 		}
 	}

@@ -24,6 +24,7 @@ for name in ["sh", "grep", "sway", "tree", "firefox", "backdoor", "calypsod"]:
 print(f"library-hidden={reads('/usr/lib/libgtk-4.so.1')}")
 print(f"local={'yes' if os.path.lexists('/usr/local') else 'no'}")
 print(f"packages={'yes' if os.path.lexists('/var/lib/pacman') else 'no'}")
+print(f"opt={' '.join(sorted(os.path.join(top, name) for top, _, names in os.walk('/opt') for name in names))}")
 print(f"user-files={reads('/home/alice/secret')}")
 print(f"font={reads('/etc/fonts/fonts.conf')}")
 print(f"certificates={ssl.create_default_context().cert_store_stats()['x509_ca']}")

@@ -44,13 +44,15 @@ type plan struct {
 	policy   policy.Policy
 	// files are those in /usr/local, and originals those by which the daemon recognizes applications.
 	files, originals map[string]file
+	// claimed are commands for programs in /opt that had none.
+	claimed map[string]string
 	// notes are for the user to know, and problems have to be solved.
 	notes    []string
 	problems []error
 }
 
 func newPlan(root string, packages pacman.Packages, applications []policy.Application) *plan {
-	p := &plan{root: root, packages: packages, files: map[string]file{}, originals: map[string]file{}}
+	p := &plan{root: root, packages: packages, files: map[string]file{}, originals: map[string]file{}, claimed: map[string]string{}}
 	p.policy.Applications = []policy.Application{}
 	for _, a := range applications {
 		p.add(a)
@@ -82,18 +84,17 @@ func (p *plan) add(a policy.Application) {
 		}
 	}
 	files := p.packages.Files(original)
-	var names []string
-	for _, file := range files {
-		if path.Dir(file) == path.Join(system, programs) {
-			names = append(names, path.Base(file))
-		}
+	commands := p.commands(files)
+	for name, program := range commands.programs {
+		p.files[path.Join(local, programs, name)] = file{link: starter}
+		p.originals[path.Join(a.Package, programs, name)] = file{link: program}
 	}
-	if len(names) == 0 {
-		p.problem("%s is left out, because the package %s has no programs", a.Name, original)
+	for _, file := range files {
+		p.replace(a, file, commands)
+	}
+	if len(commands.programs) == 0 {
+		p.problem("%s cannot start, because the package %s has no programs that could be isolated", a.Name, original)
 		return
-	}
-	for _, file := range files {
-		p.replace(a, file, names)
 	}
 	if (a.Allows(policy.AudioPlayback) || a.Allows(policy.Microphone)) && p.packages.Provides("pipewire-session-manager") && !p.packages.Has("wireplumber") {
 		p.problem("%s cannot start, because only the rules for WirePlumber keep it from recording, and another program manages sound here", a.Name)
@@ -103,18 +104,16 @@ func (p *plan) add(a policy.Application) {
 }
 
 // replace decides what stands in place of a file of the package.
-func (p *plan) replace(a policy.Application, original string, names []string) {
+func (p *plan) replace(a policy.Application, original string, commands commands) {
 	inside, _ := strings.CutPrefix(original, system+"/")
 	target := path.Join(local, inside)
 	switch directory := path.Dir(original); {
-	case directory == path.Join(system, programs):
-		p.files[target] = file{link: starter}
-	case strings.HasPrefix(inside, menuEntries+"/") && path.Ext(original) == ".desktop":
-		p.redirect(original, target, names, func(string) string {
+	case isMenuEntry(original):
+		p.redirect(original, target, commands, func(string) string {
 			return "[Desktop Entry]\nType=Application\nName=" + path.Base(original) + "\nHidden=true\n"
 		})
-	case directory == path.Join(system, busServices) && path.Ext(original) == ".service":
-		p.redirect(original, target, names, func(content string) string {
+	case isBusService(original):
+		p.redirect(original, target, commands, func(content string) string {
 			return "[D-BUS Service]\nName=" + value(content, "Name") + "\nExec=/usr/bin/false\n"
 		})
 	case directory == path.Join(system, userServices) && slices.Contains([]string{".service", ".socket", ".timer", ".path"}, path.Ext(original)):
@@ -130,14 +129,22 @@ func (p *plan) replace(a policy.Application, original string, names []string) {
 	p.originals[path.Join(a.Package, inside)] = file{link: original}
 }
 
+func isMenuEntry(file string) bool {
+	return strings.HasPrefix(file, path.Join(system, menuEntries)+"/") && path.Ext(file) == ".desktop"
+}
+
+func isBusService(file string) bool {
+	return path.Dir(file) == path.Join(system, busServices) && path.Ext(file) == ".service"
+}
+
 // redirect leads all commands of a file to the starter. If that is impossible, there is something else that starts nothing.
-func (p *plan) redirect(original, target string, names []string, nothing func(content string) string) {
+func (p *plan) redirect(original, target string, commands commands, nothing func(content string) string) {
 	content, err := os.ReadFile(filepath.Join(p.root, original))
 	if err != nil {
 		p.problem("the application may miss something: %w", err)
 		return
 	}
-	changed, err := wrap.Package{Original: system, New: local}.Redirect(string(content), names)
+	changed, err := wrap.Redirect(string(content), path.Join(local, programs), commands.find)
 	if err != nil {
 		p.files[target] = file{text: mark + nothing(string(content)), note: fmt.Sprintf("%s does nothing anymore: %v", original, err)}
 		return

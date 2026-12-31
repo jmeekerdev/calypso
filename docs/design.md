@@ -4,7 +4,7 @@
 
 - **Name:** Calypso, from the Greek for "to conceal". She kept Odysseus on an island that he could not leave without permission.
 - **What it isolates:** applications that the distribution has installed. There is no format or repository of our own.
-- **First system:** NixOS, with niri and quickAdapt. The second one is Arch, which is under construction.
+- **First system:** NixOS, with niri and quickAdapt. The second one is Arch, which has only been tried in a virtual machine.
 - **Language:** Go, with the standard library only.
 - **UIDs:** applications get 2013265920 to 2014314495. This is above what systemd reserves for containers and NixOS for subordinate IDs, and below what systemd reserves for foreign images.
 - **Portal:** ours is `local.calypso.Portal` on the message bus. The filter leads isolated applications there from the public name, and everything else keeps the portal of the desktop.
@@ -74,7 +74,7 @@ Without a permission, the configuration or a question. Everything else is hidden
 | What | Why |
 |---|---|
 | On NixOS, its package with all that this refers to in `/nix/store`, and `/bin/sh` | Nothing starts without them. The rest of the store shows what is installed and how the machine is set up, including nearly all of `/etc`. |
-| On Arch, its packages with all that they depend on in `/usr`, and the group `base` | The same. Packages do not say what they need of `base`, which every machine has. See below. |
+| On Arch, its packages with all that they depend on in `/usr` and `/opt`, and the group `base` | The same. Packages do not say what they need of `base`, which every machine has. See below. |
 | `/etc`: `fonts`, `localtime`, `zoneinfo`, `ld.so.cache` | Text, local time and finding libraries. |
 | `/etc`: `passwd`, `group`, `machine-id`, and without a network `hosts` and `nsswitch.conf`, all made for it | Programs expect them. They name only the application's own account, and the ID is not that of the machine. |
 | Icons, sounds, file types and languages of the system | The look. Icons of other applications are left out. |
@@ -227,9 +227,10 @@ programs.calypso = {
 All programs share `/usr` there. The policy names the packages of an application, and the daemon asks the database of pacman at each start which others they depend on.
 
 - **How others are hidden:** an overlay lies over `/usr`, with a mark for each file of another package that makes it look removed. Nothing is copied, and a start takes less than a fifth of a second in the VM.
+- **In `/opt`**, it is the other way around: only directories that belong to the needed packages alone are shown, and from directories that they share with others only their own files. What belongs to no package stays hidden, because people put anything there. Applications without packages there have no `/opt` at all.
 - **If the database cannot be read**, or a package is not installed, the application does not start.
 - **Drivers** of graphics cards come with `gpu.*`, because no package depends on the one that fits the card.
-- **Still visible:** files that belong to no package, such as caches. `/usr/local` and lists of all menu entries are hidden. The dependencies are generous: Firefox alone has 255 packages with about 900 programs, all of which stay inside the isolation.
+- **Still visible:** files in `/usr` that belong to no package, such as caches. `/usr/local` and lists of all menu entries are hidden. The dependencies are generous: Firefox alone has 255 packages with about 900 programs, all of which stay inside the isolation.
 - **ALSA:** `pipewire-alsa` comes with `audio.playback` and `microphone`, because programs that know only ALSA do not depend on it, and would be silent.
 - **Optional dependencies are hidden**, unless the policy names them.
 - **While packages change**, a running application keeps the files that it has used, and sees new ones otherwise, also those of new packages. It should be started again after an update, as without isolation.
@@ -243,7 +244,8 @@ All programs share `/usr` there. The policy names the packages of an application
 The options are those of the NixOS module. `package` and `tools` are names of packages, and `tools.develop` does not work. `sudo calypso-setup` brings changes into effect, and pacman runs it after every change of packages, so an application can be configured before it is installed.
 
 - **It never changes files of pacman.** Starters, menu entries and D-Bus services go to `/usr/local`, where the desktop looks first. Its files are recognized by their first line or target. Files of others stay, and it reports them, because the application may then run without isolation.
-- **What it cannot lead to the starter starts nothing anymore:** D-Bus services with a program outside `bin`, menu entries with other commands, and all user services of systemd in the package. It says so once.
+- **Programs in `/opt`** are found through the links in `/usr/bin`, also if they have another name there. One that only a menu entry or a D-Bus service starts gets a command of its own in `/usr/local/bin`, unless another program has that name already.
+- **What it cannot lead to the starter starts nothing anymore:** D-Bus services with another program, menu entries with other commands, and all user services of systemd in the package. It says so once.
 - **Entries in `/etc/xdg/autostart`** have no place that comes first for everyone. It only warns about them each time.
 - **A mistake in any file changes nothing.** Everything stays as it was before.
 - **If another program than WirePlumber manages sound**, applications with sound do not start, because nothing would keep them from recording.

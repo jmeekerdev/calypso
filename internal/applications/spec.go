@@ -56,7 +56,7 @@ var ways = map[string]struct {
 func spec(p policy.Application, r application.Request, at places) confine.Spec {
 	runtimeDir := runtimedir.Path(at.id)
 	s := confine.Spec{
-		Command: append([]string{filepath.Join(p.Root(), programs, r.Program)}, r.Arguments...), UID: at.id, GID: at.id,
+		Command: append([]string{original(p, r.Program)}, r.Arguments...), UID: at.id, GID: at.id,
 		Environment: slices.Concat(application.Harmless(r.Environment), systemEnvironment(p, at.shared, at.shell.Variables),
 			[]string{"HOME=" + layout.ApplicationHome, "USER=user", "LOGNAME=user", "XDG_RUNTIME_DIR=" + runtimeDir}),
 		Client: p.Allows(policy.NetworkClient), Server: p.Allows(policy.NetworkServer), Interfaces: p.Allows(policy.NetworkInterfaces),

@@ -54,13 +54,15 @@ func (s Spec) showSystem(root string) error {
 		if _, err := os.Lstat(path); errors.Is(err, os.ErrNotExist) {
 			continue
 		}
-		show := showProtected
 		if path == sharedDir && len(s.Packages) > 0 {
-			show = s.showPackages
+			continue
 		}
-		if err := show(path, root+path); err != nil {
+		if err := showProtected(path, root+path); err != nil {
 			return err
 		}
+	}
+	if len(s.Packages) > 0 {
+		return s.showPackages(root)
 	}
 	return nil
 }

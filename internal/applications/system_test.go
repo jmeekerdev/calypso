@@ -1,6 +1,9 @@
 package applications
 
 import (
+	"errors"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -52,6 +55,21 @@ func TestPackagesOfTheDistributionAreInUsr(t *testing.T) {
 	s := spec(p, application.Request{Program: "notes"}, places{})
 	if !slices.Equal(s.Command, []string{"/usr/bin/notes"}) || !slices.Equal(s.Packages, p.Packages) {
 		t.Errorf("got %q with %q", s.Command, s.Packages)
+	}
+}
+
+func TestProgramsOfTheDistributionCanBeInOpt(t *testing.T) {
+	p := policy.Application{Package: t.TempDir(), Packages: []string{"music"}}
+	link := filepath.Join(p.Package, "bin/music")
+	if err := errors.Join(os.Mkdir(filepath.Dir(link), 0o700), os.Symlink("/opt/music/start", link)); err != nil {
+		t.Fatal(err)
+	}
+	if got := spec(p, application.Request{Program: "music"}, places{}).Command; !slices.Equal(got, []string{"/opt/music/start"}) {
+		t.Errorf("got %q", got)
+	}
+	p.Packages = nil
+	if got := spec(p, application.Request{Program: "music"}, places{}).Command; !slices.Equal(got, []string{link}) {
+		t.Errorf("without packages: got %q", got)
 	}
 }
 

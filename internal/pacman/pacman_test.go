@@ -57,9 +57,31 @@ func TestOnlyFilesOfNeededPackagesStay(t *testing.T) {
 		{"shell", "", "/usr/bin/editor /usr/bin/game /usr/lib /usr/share"},
 		{"editor", "driver unknown", "/usr/bin/game /usr/lib/game.so /usr/share/game"},
 	} {
-		got, err := pacman.Hidden(database, strings.Fields(tc.packages), strings.Fields(tc.optional))
-		if want := strings.Fields(tc.want); err != nil || !slices.Equal(got, want) {
+		got, err := pacman.Look(database, strings.Fields(tc.packages), strings.Fields(tc.optional))
+		if want := strings.Fields(tc.want); err != nil || !slices.Equal(got.Hidden, want) || got.Shown != nil {
 			t.Errorf("for %q and %q: got %q, %v", tc.packages, tc.optional, got, err)
+		}
+	}
+}
+
+func TestOnlyWhatNeededPackagesHaveInOptIsShown(t *testing.T) {
+	database := installed(t, map[string][2]string{
+		"base":    {},
+		"browser": {"%DEPENDS%\ncodecs\n", "opt/ opt/vendor/ opt/vendor/browser/ opt/vendor/browser/run opt/vendor/licenses/ opt/vendor/licenses/browser"},
+		"maps":    {"", "opt/ opt/vendor/ opt/vendor/maps/ opt/vendor/maps/run opt/vendor/licenses/ opt/vendor/licenses/maps"},
+		"codecs":  {"", "opt/ opt/codecs/ opt/codecs/lib/ opt/codecs/lib/a.so"},
+		"chat":    {"", "opt/chat/chat opt/chat-link usr/bin/chat"},
+		"nothing": {"", "opt/"},
+	})
+	for packages, want := range map[string]string{
+		"browser":      "/opt/codecs /opt/vendor/browser /opt/vendor/licenses/browser",
+		"browser maps": "/opt/codecs /opt/vendor",
+		"chat":         "/opt/chat /opt/chat-link",
+		"nothing":      "",
+	} {
+		got, err := pacman.Look(database, strings.Fields(packages), nil)
+		if err != nil || !slices.Equal(got.Shown, strings.Fields(want)) {
+			t.Errorf("for %q: got %q, %v", packages, got.Shown, err)
 		}
 	}
 }
@@ -82,7 +104,7 @@ func TestNothingIsShownWithoutTheTruth(t *testing.T) {
 		"a path that leads out": {installed(t, map[string][2]string{"base": {}, "editor": {"", "usr/../etc/x"}}), "editor"},
 		"no base":               {installed(t, map[string][2]string{"editor": {"", "usr/bin/editor"}}), "editor"},
 	} {
-		if got, err := pacman.Hidden(tc.database, strings.Fields(tc.packages), nil); err == nil {
+		if got, err := pacman.Look(tc.database, strings.Fields(tc.packages), nil); err == nil {
 			t.Errorf("%s: got %q", name, got)
 		}
 	}

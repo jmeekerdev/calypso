@@ -78,6 +78,7 @@ in
   arch = check "calypso-arch" [
     ./arch/setup.py
     ./arch/packages.py
+    ./arch/opt.py
     ./arch/update.py
     ./arch/cleanup.py
     ./arch/remove.py

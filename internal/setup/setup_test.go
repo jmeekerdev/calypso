@@ -46,6 +46,14 @@ func (m *machine) write(path, content string) {
 	}
 }
 
+func (m *machine) link(path, target string) {
+	m.Helper()
+	path = filepath.Join(m.root, path)
+	if err := errors.Join(os.MkdirAll(filepath.Dir(path), 0o755), os.RemoveAll(path), os.Symlink(target, path)); err != nil {
+		m.Fatal(err)
+	}
+}
+
 func (m *machine) remove(path string) {
 	m.Helper()
 	if err := os.RemoveAll(filepath.Join(m.root, path)); err != nil {
@@ -326,4 +334,66 @@ func TestRemovingLeavesOnlyFilesOfOthers(t *testing.T) {
 			t.Errorf("%s: %v, but it should exist: %t", path, err, want)
 		}
 	}
+}
+
+func TestMenuEntriesFindTheProgramBehindALink(t *testing.T) {
+	m := newMachine(t)
+	m.install("chat", "", map[string]string{
+		"usr/bin/chat": "", "usr/bin/chat-stable": "", "opt/chat/Chat": "", "opt/chat/helper": "",
+		"usr/share/applications/chat.desktop":   "[Desktop Entry]\nExec=/opt/chat/Chat %U\n",
+		"usr/share/applications/python.desktop": "[Desktop Entry]\nExec=/usr/bin/python x\n",
+	})
+	m.link("usr/bin/chat", "chat-stable")
+	m.link("usr/bin/chat-stable", "../../opt/chat/Chat")
+	m.configure("chat", `{"package": "chat"}`)
+	m.mustRun()
+	m.expect("usr/local/share/applications/chat.desktop", "Exec=/usr/local/bin/chat %U\n")
+	m.expect("usr/local/share/applications/python.desktop", "Hidden=true\n")
+	m.expect("usr/local/bin/Chat", "")
+	m.expect("var/lib/calypso/packages/chat/bin/chat", "/usr/bin/chat")
+}
+
+func TestProgramsInOptGetACommand(t *testing.T) {
+	m := newMachine(t)
+	m.install("music", "", map[string]string{
+		"opt/My Music/music": "", "opt/My Music/helper": "", "opt/My Music/other/music": "", "opt/My Music/notes": "",
+		"usr/share/applications/music.desktop":     "[Desktop Entry]\nExec=\"/opt/My Music/music\" %U\n",
+		"usr/share/applications/other.desktop":     "[Desktop Entry]\nExec=\"/opt/My Music/other/music\"\n",
+		"usr/share/applications/notes.desktop":     "[Desktop Entry]\nExec=\"/opt/My Music/notes\"\n",
+		"usr/share/applications/stranger.desktop":  "[Desktop Entry]\nExec=/opt/stranger/run\n",
+		"usr/share/dbus-1/services/a.Help.service": "[D-BUS Service]\nName=a.Help\nExec=\"/opt/My Music/helper\" --bus\n",
+	})
+	m.configure("music-alice", `{"package": "music", "users": ["alice"]}`)
+	m.configure("music-bob", `{"package": "music", "users": ["bob"]}`)
+	m.mustRun()
+	for _, name := range []string{"music", "helper"} {
+		m.expect("usr/local/bin/"+name, starter)
+		m.expect("var/lib/calypso/packages/music-alice/bin/"+name, "/opt/My Music/"+name)
+		m.expect("var/lib/calypso/packages/music-bob/bin/"+name, "/opt/My Music/"+name)
+	}
+	m.expect("usr/local/share/applications/music.desktop", "Exec=/usr/local/bin/music %U\n")
+	m.expect("usr/local/share/dbus-1/services/a.Help.service", "Exec=/usr/local/bin/helper --bus\n")
+	// The first has the name of another program, the second belongs to another package, and the third is a command already.
+	for _, name := range []string{"other", "stranger", "notes"} {
+		m.expect("usr/local/share/applications/"+name+".desktop", "Hidden=true\n")
+	}
+	m.expect("usr/local/bin/run", "")
+	m.expect("usr/local/bin/notes", "")
+}
+
+func TestTwoPackagesCannotShareACommand(t *testing.T) {
+	m := newMachine(t)
+	for _, name := range []string{"first", "second"} {
+		m.install(name, "", map[string]string{
+			"opt/" + name + "/start":                      "",
+			"usr/share/applications/" + name + ".desktop": "[Desktop Entry]\nExec=/opt/" + name + "/start\n",
+		})
+		m.configure(name, `{"package": "`+name+`"}`)
+	}
+	if err := m.run(); err == nil || !strings.Contains(err.Error(), "second") {
+		t.Errorf("got %v", err)
+	}
+	m.expect("usr/local/share/applications/first.desktop", "Exec=/usr/local/bin/start\n")
+	// Nothing isolates it, so nothing of it may start.
+	m.expect("usr/local/share/applications/second.desktop", "Hidden=true\n")
 }

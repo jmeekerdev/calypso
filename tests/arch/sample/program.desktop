@@ -1,0 +1,4 @@
+[Desktop Entry]
+Type=Application
+Name=Program in opt
+Exec="/opt/vendor/the program/vendor-program" wait

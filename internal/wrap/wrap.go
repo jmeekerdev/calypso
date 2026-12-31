@@ -92,7 +92,7 @@ func (p Package) copyEntries(directory, extension string, names []string, skip b
 		if err != nil {
 			return err
 		}
-		changed, err := p.Redirect(string(data), names)
+		changed, err := Redirect(string(data), filepath.Join(p.New, programs), p.finder(names))
 		if skip && errors.Is(err, errOutside) {
 			p.Log("left out %s: %v", entry.Name(), err)
 			continue
@@ -108,16 +108,41 @@ func (p Package) copyEntries(directory, extension string, names []string, skip b
 	return nil
 }
 
-// Redirect makes all commands of a file start the programs of the new package that have these names.
-func (p Package) Redirect(content string, names []string) (string, error) {
+// finder accepts programs of the original package that have one of these names.
+func (p Package) finder(names []string) func(string) (string, bool) {
+	return func(program string) (string, bool) {
+		name := filepath.Base(program)
+		// Some entries start the program behind the one in bin, such as /usr/lib/firefox/firefox.
+		inPackage := program == name || strings.HasPrefix(filepath.Clean(program), p.Original+"/")
+		return name, inPackage && slices.Contains(names, name)
+	}
+}
+
+// Programs lists what the commands of a file start.
+func Programs(content string) (found []string) {
+	for line := range strings.Lines(content) {
+		if key, value, _ := strings.Cut(line, "="); startsProgram(key) {
+			program, _ := split(value)
+			found = append(found, program)
+		}
+	}
+	return found
+}
+
+func startsProgram(key string) bool {
+	return slices.Contains([]string{"Exec", "TryExec"}, strings.TrimSpace(key))
+}
+
+// Redirect makes all commands of a file start programs in a directory. The function tells the name of each there, if it has one.
+func Redirect(content, directory string, find func(program string) (name string, found bool)) (string, error) {
 	var changed strings.Builder
 	for line := range strings.Lines(content) {
 		key, value, _ := strings.Cut(line, "=")
-		switch strings.TrimSpace(key) {
-		case "SystemdService":
+		switch {
+		case strings.TrimSpace(key) == "SystemdService":
 			continue // systemd would start the original.
-		case "Exec", "TryExec":
-			command, err := p.command(strings.TrimSpace(value), names)
+		case startsProgram(key):
+			command, err := redirect(value, directory, find)
 			if err != nil {
 				return "", err
 			}
@@ -128,14 +153,21 @@ func (p Package) Redirect(content string, names []string) (string, error) {
 	return changed.String(), nil
 }
 
-func (p Package) command(value string, names []string) (string, error) {
-	program, rest, _ := strings.Cut(value, " ")
-	if quoted, found := strings.CutPrefix(value, `"`); found {
-		program, rest, _ = strings.Cut(quoted, `"`)
+// split separates the program from its arguments.
+func split(command string) (program, arguments string) {
+	command = strings.TrimSpace(command)
+	if quoted, found := strings.CutPrefix(command, `"`); found {
+		program, arguments, _ = strings.Cut(quoted, `"`)
+	} else {
+		program, arguments, _ = strings.Cut(command, " ")
 	}
-	name := filepath.Base(program)
-	// Some entries start the program behind the one in bin, such as /usr/lib/firefox/firefox.
-	if program != name && !strings.HasPrefix(filepath.Clean(program), p.Original+"/") || !slices.Contains(names, name) {
+	return program, strings.TrimSpace(arguments)
+}
+
+func redirect(command, directory string, find func(string) (string, bool)) (string, error) {
+	program, rest := split(command)
+	name, found := find(program)
+	if !found {
 		return "", fmt.Errorf("%q %w", program, errOutside)
 	}
 	for word := range strings.FieldsSeq(rest) {
@@ -143,7 +175,7 @@ func (p Package) command(value string, names []string) (string, error) {
 			return "", fmt.Errorf("it starts a program with %q, which could be a file of the user, so the application would get it without being asked", word)
 		}
 	}
-	return strings.TrimSpace(filepath.Join(p.New, programs, name) + " " + strings.TrimSpace(rest)), nil
+	return strings.TrimSpace(filepath.Join(directory, name) + " " + rest), nil
 }
 
 // couldBeFile is stricter than the starter, which lends an application the files on its command line.

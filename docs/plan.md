@@ -88,7 +88,7 @@ Not solved by this: a project has other files that the user runs later without i
 
 ## 7. A second distribution
 
-Arch. Decided by the user on 2026-12-30, together with these:
+Arch. All parts are done, and trying it on a real machine waits for its kernel. Decided by the user on 2026-12-30, together with these:
 
 - An application sees only the packages in `/usr` that it depends on.
 - Starters, menu entries and D-Bus services go to `/usr/local`, which comes before `/usr`. The files of pacman stay as they are, so updates cannot undo the isolation.
@@ -101,7 +101,7 @@ Arch. Decided by the user on 2026-12-30, together with these:
 2. **Done:** `calypso-setup` reads `/etc/calypso/applications/<name>.json`, and creates the policy and everything in `/usr/local`. A hook of pacman runs it after every change of packages. The VM test shows all ways in which a package can start, with and without it.
 3. **Done:** `arch/PKGBUILD` builds the package `calypso-git` from the repository on GitHub, because there are no releases yet. The VM test builds it from the unchanged file, but with Go and `makepkg` of nixpkgs, then updates and removes it. It is not in the AUR, and nobody has built it on a real Arch so far.
 4. **Done:** sound, the portal and questions. The dialogs are the package `quickadapt-dialog-git`, whose PKGBUILD is in quickAdapt's repository. The VM test `arch-desktop` builds a fixed version of it, and presses keys in the real dialogs. The camera, sharing the screen and questions about hosts have not been tried on Arch.
-5. Programs in `/opt`, where many packages of the AUR are. They are not visible inside so far.
+5. **Done:** programs in `/opt`, where many packages of the AUR are. An application sees only what its packages have there. The VM test uses a small package made for it, so no real one, such as a browser or something with Electron, has been tried.
 
 ## Later
 

@@ -7,3 +7,4 @@ echo secret | install -m 0644 -o alice /dev/stdin /home/alice/secret
 systemctl enable --now calypsod.service
 calypso-setup 2>&1 | tee /tmp/setup
 bash "$1/tests/arch/sample/build.sh" /tmp/python-online-1-1-any.pkg.tar.gz
+bash "$1/tests/arch/sample/opt.sh" /tmp

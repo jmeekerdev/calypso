@@ -35,6 +35,16 @@ func find(m policy.Policy, user, program string) (policy.Application, error) {
 	return policy.Application{}, fmt.Errorf("%s has no application %s", user, program)
 }
 
+// original returns where the application itself finds a program. With packages, there are links to them, which can also lead to /opt.
+func original(p policy.Application, program string) string {
+	if len(p.Packages) > 0 {
+		if target, err := os.Readlink(filepath.Join(p.Package, programs, program)); err == nil && filepath.IsAbs(target) {
+			return target
+		}
+	}
+	return filepath.Join(p.Root(), programs, program)
+}
+
 // ownName is what the message bus accepts.
 var ownName = regexp.MustCompile(`^[A-Za-z_-][A-Za-z0-9_-]*(\.[A-Za-z_-][A-Za-z0-9_-]*)+$`)
 
